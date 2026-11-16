@@ -1,12 +1,16 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowLeft,
   CalendarDays,
   ClipboardList,
   FileText,
+  History,
   Loader2,
+  MessageCircle,
   NotebookPen,
+  Receipt,
   Save,
   Smile,
 } from "lucide-react";
@@ -14,7 +18,10 @@ import { api } from "../services/api";
 import { canSeeClinicalNotes } from "../types";
 import { useAuthStore } from "../store/auth";
 import { btn } from "../utils/buttonStyles";
-import { Odontogram, OdontogramData } from "../components/paciente/odontogram";
+import { Odontogram, OdontogramData, PlanDraft } from "../components/paciente/odontogram";
+import { OdontogramHistory } from "../components/paciente/odontogram/OdontogramHistory";
+import { TreatmentPlan } from "../components/paciente/TreatmentPlan";
+import { ageFrom, clinicalAlerts, formatAge, maskCpf, maskPhone, whatsappUrl } from "../utils/patient";
 import { ClinicalNotes } from "../components/paciente/ClinicalNotes";
 import { PatientDocuments } from "../components/paciente/documentos/PatientDocuments";
 import {
@@ -27,8 +34,10 @@ import {
   SkeletonRows,
   StatusBadge,
   Textarea,
+  Select,
   YesNo,
   useToast,
+  Badge,
 } from "../components/ui";
 
 type Chart = {
@@ -36,6 +45,11 @@ type Chart = {
   email: string;
   birthDate: string | null;
   chartNumber: string | null;
+  cpf: string | null;
+  gender: string | null;
+  occupation: string | null;
+  guardianName: string | null;
+  guardianPhone: string | null;
   maritalStatus: string | null;
   phoneHome: string | null;
   phoneWork: string | null;
@@ -68,13 +82,18 @@ type PatientAppointment = {
   service: { name: string };
 };
 
-type Tab = "ficha" | "evolucao" | "documentos" | "historico";
+type Tab = "ficha" | "plano" | "evolucao" | "documentos" | "historico";
 
 const emptyChart: Chart = {
   name: "",
   email: "",
   birthDate: null,
   chartNumber: null,
+  cpf: null,
+  gender: null,
+  occupation: null,
+  guardianName: null,
+  guardianPhone: null,
   maritalStatus: null,
   phoneHome: null,
   phoneWork: null,
@@ -120,10 +139,32 @@ export default function PacienteDetalhe() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("ficha");
+  const [patientStatus, setPatientStatus] = useState<string>("ACTIVE");
+  const [planDraft, setPlanDraft] = useState<PlanDraft | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** Última versão salva, para detectar alterações pendentes. */
+  const savedRef = useRef<string>("");
+  const dirty = !loading && JSON.stringify(chart) !== savedRef.current;
+  const alerts = clinicalAlerts(chart);
+  const age = ageFrom(chart.birthDate);
+  const isMinor = age !== null && age < 18;
+  const whatsapp = whatsappUrl(chart.phoneMobile);
+
+  // Avisa ao fechar a aba com a ficha alterada e não salva.
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onUnload);
+    return () => window.removeEventListener("beforeunload", onUnload);
+  }, [dirty]);
 
   const tabs = useMemo(
     () => [
       { id: "ficha" as Tab, label: "Ficha clínica", icon: <ClipboardList size={15} /> },
+      { id: "plano" as Tab, label: "Plano e orçamento", icon: <Receipt size={15} /> },
       ...(showNotes
         ? [{ id: "evolucao" as Tab, label: "Evolução", icon: <NotebookPen size={15} /> }]
         : []),
@@ -135,10 +176,14 @@ export default function PacienteDetalhe() {
 
   async function load() {
     const res = await api.get<{
+      patient: { status?: string };
       chart: Chart;
       appointments: PatientAppointment[];
     }>(`/patients/${id}`);
-    setChart({ ...emptyChart, ...res.data.chart, odontogram: res.data.chart?.odontogram ?? {} });
+    const loaded = { ...emptyChart, ...res.data.chart, odontogram: res.data.chart?.odontogram ?? {} };
+    savedRef.current = JSON.stringify(loaded);
+    setChart(loaded);
+    setPatientStatus(res.data.patient?.status ?? "ACTIVE");
     setAppointments(res.data.appointments ?? []);
   }
 
@@ -155,7 +200,9 @@ export default function PacienteDetalhe() {
     setSaving(true);
     try {
       const { data } = await api.patch<Chart>(`/patients/${id}/chart`, chart);
-      setChart({ ...emptyChart, ...data, odontogram: data.odontogram ?? {} });
+      const fresh = { ...emptyChart, ...data, odontogram: data.odontogram ?? {} };
+      savedRef.current = JSON.stringify(fresh);
+      setChart(fresh);
       toast.success("Ficha salva.");
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar a ficha");
@@ -200,6 +247,65 @@ export default function PacienteDetalhe() {
           ))}
         </nav>
       </div>
+
+      <Card className="flex flex-wrap items-center gap-x-6 gap-y-3 !py-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="truncate text-lg font-bold text-ink">{chart.name || "Paciente"}</h2>
+            {patientStatus === "ARCHIVED" ? <Badge>Arquivado</Badge> : null}
+            {isMinor ? <Badge tone="primary">Menor de idade</Badge> : null}
+          </div>
+          <p className="text-xs text-ink-muted">
+            {[
+              formatAge(chart.birthDate),
+              chart.cpf ? `CPF ${maskCpf(chart.cpf)}` : null,
+              chart.chartNumber ? `Ficha nº ${chart.chartNumber}` : null,
+              chart.insurance,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </div>
+        {chart.phoneMobile ? (
+          <div className="flex items-center gap-2 text-sm text-ink-muted">
+            {chart.phoneMobile}
+            {whatsapp ? (
+              <a
+                href={whatsapp}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-success hover:bg-success-soft"
+              >
+                <MessageCircle size={14} />
+                WhatsApp
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+        {alerts.length > 0 ? (
+          <div className="flex w-full flex-wrap items-center gap-1.5 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2">
+            <AlertTriangle size={15} className="text-danger" />
+            <span className="text-xs font-semibold text-danger">Atenção:</span>
+            {alerts.map((a) => (
+              <Badge key={a} tone="danger">
+                {a}
+              </Badge>
+            ))}
+            {chart.allergyDetails ? (
+              <span className="text-xs text-danger">({chart.allergyDetails})</span>
+            ) : null}
+          </div>
+        ) : null}
+      </Card>
+
+      {tab === "plano" && id ? (
+        <TreatmentPlan
+          patientId={id}
+          canEdit={showNotes}
+          draft={planDraft}
+          onDraftUsed={() => setPlanDraft(null)}
+        />
+      ) : null}
 
       {tab === "evolucao" && showNotes && id ? (
         <ClinicalNotes patientProfileId={id} appointments={appointments} />
@@ -308,6 +414,51 @@ export default function PacienteDetalhe() {
                   onChange={(e) => set("referredBy", e.target.value || null)}
                 />
               </Field>
+              <Field label="CPF">
+                <Input
+                  inputMode="numeric"
+                  value={chart.cpf ? maskCpf(chart.cpf) : ""}
+                  onChange={(e) => set("cpf", e.target.value.replace(/\D/g, "").slice(0, 11) || null)}
+                  placeholder="000.000.000-00"
+                />
+              </Field>
+              <Field label="Sexo">
+                <Select
+                  value={chart.gender ?? ""}
+                  onChange={(e) => set("gender", e.target.value || null)}
+                >
+                  <option value="">Não informado</option>
+                  <option value="Feminino">Feminino</option>
+                  <option value="Masculino">Masculino</option>
+                  <option value="Outro">Outro</option>
+                </Select>
+              </Field>
+              <Field label="Profissão">
+                <Input
+                  value={chart.occupation ?? ""}
+                  onChange={(e) => set("occupation", e.target.value || null)}
+                />
+              </Field>
+              {isMinor || chart.guardianName || chart.guardianPhone ? (
+                <>
+                  <Field
+                    label={isMinor ? "Responsável legal (obrigatório para menores)" : "Responsável legal"}
+                    className="sm:col-span-2"
+                  >
+                    <Input
+                      value={chart.guardianName ?? ""}
+                      onChange={(e) => set("guardianName", e.target.value || null)}
+                      required={isMinor}
+                    />
+                  </Field>
+                  <Field label="Tel. do responsável">
+                    <Input
+                      value={chart.guardianPhone ?? ""}
+                      onChange={(e) => set("guardianPhone", maskPhone(e.target.value) || null)}
+                    />
+                  </Field>
+                </>
+              ) : null}
             </div>
           </Card>
 
@@ -368,10 +519,24 @@ export default function PacienteDetalhe() {
               subtitle="Numeração FDI. Marque status por dente ou por face e salve a ficha para persistir."
               icon={<Smile size={18} />}
               className="mb-0"
+              actions={
+                <button type="button" className={btn.secondarySm} onClick={() => setHistoryOpen(true)}>
+                  <History size={14} />
+                  Histórico
+                </button>
+              }
             />
             <Odontogram
               value={chart.odontogram}
               onChange={(odontogram) => set("odontogram", odontogram)}
+              onAddToPlan={
+                showNotes
+                  ? (draft) => {
+                      setPlanDraft(draft);
+                      setTab("plano");
+                    }
+                  : undefined
+              }
             />
           </Card>
 
@@ -379,6 +544,13 @@ export default function PacienteDetalhe() {
             <h3 className="text-center font-semibold tracking-wide text-ink">
               PLANO DE TRATAMENTO
             </h3>
+            <p className="text-center text-xs text-ink-muted">
+              Anotações livres. Procedimentos com valor e etapa ficam na aba{" "}
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setTab("plano")}>
+                Plano e orçamento
+              </button>
+              .
+            </p>
             <Textarea
               className="min-h-[160px] font-mono leading-7"
               placeholder="Descreva o plano de tratamento..."
@@ -396,7 +568,10 @@ export default function PacienteDetalhe() {
             </div>
           </Card>
 
-          <div className="sticky bottom-20 flex justify-end gap-2 border-t border-line bg-canvas/90 py-3 backdrop-blur md:bottom-4">
+          <div className="sticky bottom-20 flex items-center justify-end gap-3 border-t border-line bg-canvas/90 py-3 backdrop-blur md:bottom-4">
+            {dirty ? (
+              <span className="text-xs font-medium text-warning">Alterações não salvas</span>
+            ) : null}
             <button type="submit" className={btn.primaryLg} disabled={saving}>
               {saving ? (
                 <>
@@ -412,6 +587,10 @@ export default function PacienteDetalhe() {
             </button>
           </div>
         </form>
+      ) : null}
+
+      {id ? (
+        <OdontogramHistory patientId={id} open={historyOpen} onClose={() => setHistoryOpen(false)} />
       ) : null}
     </div>
   );

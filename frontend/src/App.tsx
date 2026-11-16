@@ -18,6 +18,7 @@ import InicioPaciente from "./pages/InicioPaciente";
 import Consultas from "./pages/Consultas";
 import Agendar from "./pages/Agendar";
 import MeusDocumentos from "./pages/MeusDocumentos";
+import Auditoria from "./pages/Auditoria";
 
 export default function App() {
   return (
@@ -41,6 +42,7 @@ export default function App() {
           <Route element={<RoleRoute allow={["CLINIC_ADMIN"]} />}>
             <Route path="/equipe" element={<Equipe />} />
             <Route path="/configuracoes" element={<Configuracoes />} />
+            <Route path="/auditoria" element={<Auditoria />} />
           </Route>
           <Route element={<RoleRoute allow={["CLINIC_ADMIN", "DENTIST"]} />}>
             <Route path="/tratamentos" element={<Tratamentos />} />

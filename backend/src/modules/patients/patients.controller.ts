@@ -1,10 +1,10 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { PatientsService } from "./patients.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { AuthUser, CurrentUser } from "../../common/decorators/current-user.decorator";
-import { CreatePatientDto, UpdatePatientChartDto } from "./dto/patients.dto";
+import { CreatePatientDto, SetPatientStatusDto, UpdatePatientChartDto } from "./dto/patients.dto";
 
 @Controller("patients")
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -13,13 +13,19 @@ export class PatientsController {
 
   @Get()
   @Roles("CLINIC_ADMIN", "DENTIST", "RECEPTION")
-  list(@CurrentUser() user: AuthUser) {
-    return this.patients.list(user);
+  list(@CurrentUser() user: AuthUser, @Query("status") status?: string) {
+    return this.patients.list(user, status === "ARCHIVED" ? "ARCHIVED" : "ACTIVE");
   }
 
   @Get(":id")
   get(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     return this.patients.get(user, id);
+  }
+
+  @Get(":id/odontogram-history")
+  @Roles("CLINIC_ADMIN", "DENTIST", "RECEPTION")
+  odontogramHistory(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.patients.odontogramHistory(user, id);
   }
 
   @Patch(":id/chart")
@@ -30,6 +36,17 @@ export class PatientsController {
     @Body() dto: UpdatePatientChartDto,
   ) {
     return this.patients.updateChart(user, id, dto);
+  }
+
+  /** Arquiva ou reativa o paciente na clínica, sem apagar o prontuário. */
+  @Patch(":id/status")
+  @Roles("CLINIC_ADMIN", "RECEPTION")
+  setStatus(
+    @CurrentUser() user: AuthUser,
+    @Param("id") id: string,
+    @Body() dto: SetPatientStatusDto,
+  ) {
+    return this.patients.setStatus(user, id, dto.status);
   }
 
   @Post()

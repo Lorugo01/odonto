@@ -1,9 +1,11 @@
 import {
   IsBoolean,
   IsEmail,
+  IsIn,
   IsObject,
   IsOptional,
   IsString,
+  MaxLength,
   MinLength,
 } from "class-validator";
 
@@ -21,7 +23,22 @@ export class CreatePatientDto {
 
   @IsOptional()
   @IsString()
+  cpf?: string;
+
+  @IsOptional()
+  @IsString()
+  birthDate?: string;
+
+  @IsOptional()
+  @IsString()
   senha?: string;
+}
+
+export const PATIENT_STATUSES = ["ACTIVE", "ARCHIVED"] as const;
+
+export class SetPatientStatusDto {
+  @IsIn(PATIENT_STATUSES)
+  status!: (typeof PATIENT_STATUSES)[number];
 }
 
 export class UpdatePatientChartDto {
@@ -36,6 +53,30 @@ export class UpdatePatientChartDto {
   @IsOptional()
   @IsString()
   chartNumber?: string | null;
+
+  @IsOptional()
+  @IsString()
+  cpf?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  gender?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  occupation?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  guardianName?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  guardianPhone?: string | null;
 
   @IsOptional()
   @IsString()
@@ -115,7 +156,7 @@ export class UpdatePatientChartDto {
 
   @IsOptional()
   @IsObject()
-  /** JSON do react-advanced-odontogram (getStatusChart) ou legado FDI→status */
+  /** Odontograma no formato `{ version, teeth }` ou legado FDI→status */
   odontogram?: Record<string, unknown>;
 
   @IsOptional()

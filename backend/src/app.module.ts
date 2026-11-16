@@ -14,6 +14,8 @@ import { CatalogModule } from "./modules/catalog/catalog.module";
 import { TreatmentsModule } from "./modules/treatments/treatments.module";
 import { TeamModule } from "./modules/team/team.module";
 import { ClinicModule } from "./modules/clinic/clinic.module";
+import { TreatmentPlanModule } from "./modules/treatment-plan/treatment-plan.module";
+import { AuditModule } from "./modules/audit/audit.module";
 import { HealthController } from "./common/health.controller";
 
 @Module({
@@ -32,6 +34,8 @@ import { HealthController } from "./common/health.controller";
     TreatmentsModule,
     TeamModule,
     ClinicModule,
+    TreatmentPlanModule,
+    AuditModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

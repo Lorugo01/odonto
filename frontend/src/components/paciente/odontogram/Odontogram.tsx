@@ -7,7 +7,9 @@ import {
 import "react-odontogram/style.css";
 import "./odontogram-lib.css";
 import { ConfirmDialog, Textarea } from "../../ui";
+import { ClipboardPlus } from "lucide-react";
 import { SurfaceChart } from "./SurfaceChart";
+import { OdontogramSummary } from "./OdontogramSummary";
 import {
   clearAll,
   clearTooth,
@@ -25,15 +27,37 @@ import {
   Surface,
   SURFACE_LABELS,
   surfacesFor,
+  SUGGESTED_PROCEDURE,
   TOOTH_STATUSES,
   ToothStatusId,
   toothState,
 } from "./model";
 
+/** Rascunho de item do plano gerado a partir de um dente do odontograma. */
+export type PlanDraft = { tooth: number; surfaces: string; description: string };
+
 type Props = {
   value: OdontogramInput;
-  onChange: (next: OdontogramData) => void;
+  onChange?: (next: OdontogramData) => void;
+  /** Só exibe (histórico): sem ferramentas nem edição. */
+  readOnly?: boolean;
+  onAddToPlan?: (draft: PlanDraft) => void;
 };
+
+/** Sugere o procedimento e as faces a partir do que foi marcado no dente. */
+export function planDraftFor(data: OdontogramData, tooth: number): PlanDraft {
+  const state = toothState(data, tooth);
+  const faces = Object.entries(state.surfaces ?? {}) as Array<[Surface, ToothStatusId]>;
+  const faceStatus = faces.find(([, id]) => SUGGESTED_PROCEDURE[id])?.[1] ?? faces[0]?.[1];
+  const statusId = state.status ?? faceStatus;
+  const description =
+    (statusId && SUGGESTED_PROCEDURE[statusId]) ?? statusById(statusId)?.label ?? "";
+  const surfaces = faces
+    .filter(([, id]) => !faceStatus || id === faceStatus)
+    .map(([face]) => face)
+    .join("");
+  return { tooth, surfaces: state.status ? "" : surfaces, description };
+}
 
 const chip = "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors";
 const chipIdle = "border-line bg-surface text-ink-muted hover:border-primary/40 hover:text-ink";
@@ -75,8 +99,11 @@ function buildConditions(data: OdontogramData): ToothConditionGroup[] {
  * Odontograma baseado em `react-odontogram` (silhuetas anatômicas SVG)
  * + editor de faces próprio no painel do dente selecionado.
  */
-export function Odontogram({ value, onChange }: Props) {
+export function Odontogram({ value, onChange: emit, readOnly = false, onAddToPlan }: Props) {
   const data = useMemo(() => normalizeChart(value), [value]);
+  const onChange = (next: OdontogramData) => {
+    if (!readOnly) emit?.(next);
+  };
   const [tool, setTool] = useState<ToothStatusId>("carie");
   const [dentition, setDentition] = useState<Dentition>("permanent");
   const [selected, setSelected] = useState<number | null>(null);
@@ -99,6 +126,7 @@ export function Odontogram({ value, onChange }: Props) {
   }
 
   function onLibSelect(teeth: ToothDetail[]) {
+    if (readOnly) return;
     if (teeth.length === 0) {
       setSelected(null);
       return;
@@ -111,6 +139,40 @@ export function Odontogram({ value, onChange }: Props) {
     }
   }
 
+  const libChart = (
+    <div className="odontogram-lib overflow-x-auto rounded-xl border border-line bg-canvas p-2 sm:p-4">
+      <LibOdontogram
+        key={`${dentition}-${layout}-${readOnly ? "ro" : "rw"}`}
+        theme="light"
+        notation="FDI"
+        layout={layout}
+        maxTeeth={maxTeeth}
+        singleSelect
+        defaultSelected={selected != null ? [toothId(selected)] : []}
+        onChange={onLibSelect}
+        teethConditions={conditions}
+        showLabels={conditions.length > 0}
+        showTooltip
+        colors={{
+          darkBlue: "#0D9488",
+          baseBlue: "#5EEAD4",
+          lightBlue: "#CCFBF1",
+        }}
+        className="mx-auto max-w-full"
+        styles={{ width: "100%", maxWidth: layout === "circle" ? 420 : 920 }}
+      />
+    </div>
+  );
+
+  if (readOnly) {
+    return (
+      <div className="space-y-3">
+        {libChart}
+        <OdontogramSummary data={data} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <p className="text-xs text-ink-muted">
@@ -120,29 +182,7 @@ export function Odontogram({ value, onChange }: Props) {
           : "; marque as faces no painel abaixo."}
       </p>
 
-      {/* Chart da biblioteca — silhuetas reais */}
-      <div className="odontogram-lib overflow-x-auto rounded-xl border border-line bg-canvas p-2 sm:p-4">
-        <LibOdontogram
-          key={`${dentition}-${layout}`}
-          theme="light"
-          notation="FDI"
-          layout={layout}
-          maxTeeth={maxTeeth}
-          singleSelect
-          defaultSelected={selected != null ? [toothId(selected)] : []}
-          onChange={onLibSelect}
-          teethConditions={conditions}
-          showLabels={conditions.length > 0}
-          showTooltip
-          colors={{
-            darkBlue: "#0D9488",
-            baseBlue: "#5EEAD4",
-            lightBlue: "#CCFBF1",
-          }}
-          className="mx-auto max-w-full"
-          styles={{ width: "100%", maxWidth: layout === "circle" ? 420 : 920 }}
-        />
-      </div>
+      {libChart}
 
       {/* Ferramentas logo abaixo do desenho, junto do painel do dente */}
       <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
@@ -244,7 +284,17 @@ export function Odontogram({ value, onChange }: Props) {
                 </span>
               ) : null}
             </h4>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap gap-1">
+              {onAddToPlan ? (
+                <button
+                  type="button"
+                  onClick={() => onAddToPlan(planDraftFor(data, selected))}
+                  className={`${chip} inline-flex items-center gap-1 border-primary/40 bg-primary-soft text-primary hover:bg-primary/20`}
+                >
+                  <ClipboardPlus size={13} />
+                  Adicionar ao plano
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => onChange(clearTooth(data, selected))}
@@ -335,6 +385,22 @@ export function Odontogram({ value, onChange }: Props) {
           Selecione um dente no desenho para marcar faces e status.
         </p>
       )}
+
+      {findings > 0 ? (
+        <div className="space-y-1.5">
+          <p className="text-xs font-medium text-ink-muted">Resumo dos achados</p>
+          <OdontogramSummary
+            data={data}
+            selected={selected}
+            onSelect={(tooth) => {
+              // Decíduo selecionado com a arcada permanente aberta: troca a dentição.
+              setDentition(Math.floor(tooth / 10) >= 5 ? "deciduous" : "permanent");
+              setSelected(tooth);
+            }}
+            onAddToPlan={onAddToPlan ? (tooth) => onAddToPlan(planDraftFor(data, tooth)) : undefined}
+          />
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={confirmClear}

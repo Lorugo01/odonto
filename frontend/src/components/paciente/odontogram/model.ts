@@ -26,7 +26,13 @@ export type ToothStatusId =
   | "implante"
   | "selante"
   | "extracao_indicada"
-  | "ausente";
+  | "ausente"
+  | "fratura"
+  | "raiz_residual"
+  | "incluso"
+  | "faceta"
+  | "ponte"
+  | "coroa_provisoria";
 
 export type StatusScope = "surface" | "tooth" | "both";
 
@@ -48,7 +54,28 @@ export const TOOTH_STATUSES: readonly ToothStatus[] = [
   { id: "implante", label: "Implante", short: "I", color: "#10B981", scope: "tooth" },
   { id: "extracao_indicada", label: "Extração indicada", short: "X", color: "#FB923C", scope: "tooth" },
   { id: "ausente", label: "Ausente/Extraído", short: "A", color: "#64748B", scope: "tooth" },
+  { id: "fratura", label: "Fratura", short: "F", color: "#BE123C", scope: "both" },
+  { id: "raiz_residual", label: "Raiz residual", short: "RR", color: "#92400E", scope: "tooth" },
+  { id: "incluso", label: "Incluso/Impactado", short: "In", color: "#6366F1", scope: "tooth" },
+  { id: "faceta", label: "Faceta/Lente", short: "Fc", color: "#EC4899", scope: "tooth" },
+  { id: "ponte", label: "Ponte/Pôntico", short: "Pt", color: "#CA8A04", scope: "tooth" },
+  { id: "coroa_provisoria", label: "Coroa provisória", short: "CP", color: "#65A30D", scope: "tooth" },
 ] as const;
+
+/**
+ * Procedimento sugerido ao levar um achado para o plano de tratamento.
+ * Achados que já são tratamento concluído (restauração, canal...) não sugerem nada.
+ */
+export const SUGGESTED_PROCEDURE: Partial<Record<ToothStatusId, string>> = {
+  carie: "Restauração",
+  fratura: "Restauração",
+  extracao_indicada: "Extração",
+  raiz_residual: "Extração",
+  ausente: "Implante",
+  incluso: "Extração de dente incluso",
+  coroa_provisoria: "Coroa definitiva",
+  selante: "Selante",
+};
 
 const STATUS_BY_ID = new Map(TOOTH_STATUSES.map((s) => [s.id, s]));
 
@@ -255,3 +282,53 @@ function writeTooth(data: OdontogramData, tooth: number, state: ToothState): Odo
 }
 
 export const NOTE_MAX_LENGTH = NOTE_MAX;
+
+export type FindingRow = {
+  tooth: number;
+  status?: ToothStatus;
+  /** Faces agrupadas por status, ex.: [{ status: cárie, surfaces: ["O","M"] }] */
+  surfaces: Array<{ status: ToothStatus; surfaces: Surface[] }>;
+  note?: string;
+};
+
+/** Ordem clínica de leitura: quadrantes 1→4 (permanentes) e depois 5→8. */
+function fdiOrder(n: number) {
+  const q = Math.floor(n / 10);
+  return q * 10 + (n % 10);
+}
+
+/** Lista de achados por dente, para o resumo textual e o histórico. */
+export function findingRows(data: OdontogramData): FindingRow[] {
+  const rows: FindingRow[] = [];
+  for (const [key, state] of Object.entries(data.teeth ?? {})) {
+    const tooth = Number(key);
+    const grouped = new Map<ToothStatusId, Surface[]>();
+    for (const [face, statusId] of Object.entries(state.surfaces ?? {}) as Array<[Surface, ToothStatusId]>) {
+      const list = grouped.get(statusId) ?? [];
+      list.push(face);
+      grouped.set(statusId, list);
+    }
+    const surfaces = Array.from(grouped.entries())
+      .map(([id, faces]) => ({ status: statusById(id)!, surfaces: faces }))
+      .filter((g) => g.status);
+    const status = statusById(state.status);
+    if (!status && surfaces.length === 0 && !state.note) continue;
+    rows.push({ tooth, status, surfaces, note: state.note });
+  }
+  return rows.sort((a, b) => fdiOrder(a.tooth) - fdiOrder(b.tooth));
+}
+
+/** Contagem por status (dente inteiro ou face), para a legenda. */
+export function statusTotals(data: OdontogramData): Array<{ status: ToothStatus; count: number }> {
+  const counts = new Map<ToothStatusId, number>();
+  for (const state of Object.values(data.teeth ?? {})) {
+    const seen = new Set<ToothStatusId>();
+    if (state.status) seen.add(state.status);
+    for (const s of Object.values(state.surfaces ?? {})) if (s) seen.add(s);
+    for (const id of seen) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return TOOTH_STATUSES.filter((s) => counts.has(s.id)).map((s) => ({
+    status: s,
+    count: counts.get(s.id)!,
+  }));
+}

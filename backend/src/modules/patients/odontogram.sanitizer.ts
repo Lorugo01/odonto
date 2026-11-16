@@ -13,6 +13,12 @@ const TOOTH_STATUSES = [
   "selante",
   "extracao_indicada",
   "ausente",
+  "fratura",
+  "raiz_residual",
+  "incluso",
+  "faceta",
+  "ponte",
+  "coroa_provisoria",
 ] as const;
 
 type ToothStatus = (typeof TOOTH_STATUSES)[number];
@@ -24,6 +30,11 @@ const TOOTH_ONLY: ReadonlySet<string> = new Set([
   "implante",
   "extracao_indicada",
   "ausente",
+  "raiz_residual",
+  "incluso",
+  "faceta",
+  "ponte",
+  "coroa_provisoria",
 ]);
 
 /** Status que não fazem sentido no dente inteiro (apenas por face). */
@@ -115,4 +126,25 @@ export function sanitizeOdontogram(input: unknown): SanitizedOdontogram {
   }
 
   return { version: ODONTOGRAM_VERSION, teeth };
+}
+
+/** Quantidade de dentes com status ou face marcada (observação sozinha não conta). */
+export function countOdontogramFindings(input: unknown): number {
+  const { teeth } = sanitizeOdontogram(input);
+  return Object.values(teeth).filter(
+    (t) => t.status || (t.surfaces && Object.keys(t.surfaces).length > 0),
+  ).length;
+}
+
+export function isValidTooth(tooth: number): boolean {
+  return VALID_TEETH.has(tooth);
+}
+
+/** Normaliza faces digitadas ("mod", "M,O,D") para letras únicas válidas no dente. */
+export function normalizeSurfaces(tooth: number | null, value: string | null | undefined): string | null {
+  if (!value) return null;
+  const letters = Array.from(new Set(value.toUpperCase().replace(/[^OIMDVL]/g, "").split("")));
+  const allowed = tooth ? allowedSurfaces(tooth) : new Set(["O", "I", "M", "D", "V", "L"]);
+  const clean = letters.filter((l) => allowed.has(l)).join("");
+  return clean || null;
 }

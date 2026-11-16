@@ -11,7 +11,8 @@ const titles: Record<string, { title: string; subtitle?: string }> = {
   "/documentos": { title: "Documentos", subtitle: "Receitas e arquivos" },
   "/tratamentos": { title: "Tratamentos", subtitle: "Catálogo da clínica e o que cada dentista atende" },
   "/equipe": { title: "Equipe", subtitle: "Acessos e permissões por usuário" },
-  "/configuracoes": { title: "Clínica", subtitle: "Logo, cores e dados do timbre" },
+  "/configuracoes": { title: "Aparência", subtitle: "Logo, cores e dados do cliente" },
+  "/auditoria": { title: "Auditoria", subtitle: "Quem fez o quê e quando" },
   "/inicio": { title: "Início", subtitle: "Sua próxima consulta" },
   "/consultas": { title: "Consultas", subtitle: "Histórico e status" },
   "/agendar": { title: "Solicitar consulta", subtitle: "Escolha o profissional e o tratamento" },
@@ -25,7 +26,7 @@ export function AppLayout() {
   const meta =
     titles[location.pathname] ??
     (location.pathname.startsWith("/pacientes/")
-      ? { title: "Ficha do paciente", subtitle: "Histórico e documentos" }
+      ? { title: "Ficha do paciente", subtitle: "Ficha, odontograma, plano e documentos" }
       : { title: clinicName || "Clínica" });
 
   useEffect(() => {

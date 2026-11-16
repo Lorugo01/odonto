@@ -7,6 +7,7 @@ import {
   Home,
   LayoutDashboard,
   Palette,
+  ShieldCheck,
   Stethoscope,
   UserCog,
   Users,
@@ -46,7 +47,8 @@ export function useNavLinks() {
     }
     if (canManageCatalog(user)) {
       links.push({ to: "/equipe", label: "Equipe", icon: <UserCog {...iconProps} /> });
-      links.push({ to: "/configuracoes", label: "Clínica", icon: <Palette {...iconProps} /> });
+      links.push({ to: "/configuracoes", label: "Aparência", icon: <Palette {...iconProps} /> });
+      links.push({ to: "/auditoria", label: "Auditoria", icon: <ShieldCheck {...iconProps} /> });
     }
     return links;
   }, [user]);

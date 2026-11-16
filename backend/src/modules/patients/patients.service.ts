@@ -1,24 +1,103 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import * as bcrypt from "bcrypt";
-import { Prisma } from "@prisma/client";
+import { AppointmentStatus, ClinicPatientStatus, PatientChart, Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { isPatientOnly } from "../../common/utils/permissions.util";
+import { normalizeCpf } from "../../common/utils/cpf.util";
 import { CreatePatientDto, UpdatePatientChartDto } from "./dto/patients.dto";
-import { sanitizeOdontogram } from "./odontogram.sanitizer";
+import { countOdontogramFindings, sanitizeOdontogram } from "./odontogram.sanitizer";
+
+const UPCOMING: AppointmentStatus[] = ["REQUESTED", "SCHEDULED", "CONFIRMED"];
+
+/** Alertas clínicos exibidos em destaque na lista e no topo da ficha. */
+export function clinicalAlerts(
+  chart: Pick<
+    PatientChart,
+    | "allergyAntibiotic"
+    | "allergyAnesthetic"
+    | "medSensitivity"
+    | "highBloodPressure"
+    | "takingMedication"
+    | "healthProblems"
+  > | null,
+): string[] {
+  if (!chart) return [];
+  const alerts: string[] = [];
+  if (chart.allergyAntibiotic) alerts.push("Alergia a antibiótico");
+  if (chart.allergyAnesthetic) alerts.push("Alergia a anestésico");
+  if (chart.medSensitivity) alerts.push("Sensibilidade a medicamento");
+  if (chart.highBloodPressure) alerts.push("Hipertensão");
+  if (chart.takingMedication) alerts.push("Usa medicação");
+  if (chart.healthProblems) alerts.push("Problema de saúde");
+  return alerts;
+}
 
 @Injectable()
 export class PatientsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(user: AuthUser) {
+  async list(user: AuthUser, status: ClinicPatientStatus = "ACTIVE") {
     if (isPatientOnly(user)) throw new ForbiddenException();
     const links = await this.prisma.clinicPatient.findMany({
-      where: { clinicId: user.clinicId, deletedAt: null, status: "ACTIVE" },
-      include: { patient: { include: { user: true } } },
+      where: { clinicId: user.clinicId, deletedAt: null, status },
+      include: {
+        patient: {
+          include: { user: true, charts: { where: { clinicId: user.clinicId } } },
+        },
+      },
       orderBy: { createdAt: "desc" },
     });
-    return links.map((l) => mapPatient(l.patient));
+    const ids = links.map((l) => l.patientProfileId);
+
+    // Última visita e próxima consulta em duas consultas agregadas, sem N+1.
+    const [lastVisits, nextVisits] = ids.length
+      ? await Promise.all([
+          this.prisma.appointment.groupBy({
+            by: ["patientProfileId"],
+            where: {
+              clinicId: user.clinicId,
+              patientProfileId: { in: ids },
+              deletedAt: null,
+              status: "COMPLETED",
+            },
+            _max: { startsAt: true },
+          }),
+          this.prisma.appointment.groupBy({
+            by: ["patientProfileId"],
+            where: {
+              clinicId: user.clinicId,
+              patientProfileId: { in: ids },
+              deletedAt: null,
+              status: { in: UPCOMING },
+              startsAt: { gte: new Date() },
+            },
+            _min: { startsAt: true },
+          }),
+        ])
+      : [[], []];
+    const lastBy = new Map(lastVisits.map((r) => [r.patientProfileId, r._max.startsAt]));
+    const nextBy = new Map(nextVisits.map((r) => [r.patientProfileId, r._min.startsAt]));
+
+    return links.map((l) => {
+      const chart = l.patient.charts[0] ?? null;
+      return {
+        ...mapPatient(l.patient),
+        cpf: chart?.cpf ?? null,
+        chartNumber: chart?.chartNumber ?? null,
+        insurance: chart?.insurance ?? null,
+        status: l.status,
+        alerts: clinicalAlerts(chart),
+        lastVisitAt: lastBy.get(l.patientProfileId)?.toISOString() ?? null,
+        nextAppointmentAt: nextBy.get(l.patientProfileId)?.toISOString() ?? null,
+        createdAt: l.createdAt.toISOString(),
+      };
+    });
   }
 
   async get(user: AuthUser, id: string) {
@@ -36,10 +115,14 @@ export class PatientsService {
       where: { clinicId: user.clinicId, patientProfileId: id },
       orderBy: { createdAt: "desc" },
     });
+    const link = await this.prisma.clinicPatient.findUnique({
+      where: { clinicId_patientProfileId: { clinicId: user.clinicId, patientProfileId: id } },
+    });
     const chart = await this.getOrCreateChart(user.clinicId, id);
     return {
-      patient: mapPatient(profile),
+      patient: { ...mapPatient(profile), status: link?.status ?? "ACTIVE" },
       chart: mapChart(chart, profile),
+      alerts: clinicalAlerts(chart),
       appointments: appointments.map((a) => ({
         id: a.id,
         startsAt: a.startsAt.toISOString(),
@@ -57,9 +140,30 @@ export class PatientsService {
     };
   }
 
+  /** Versões salvas do odontograma, da mais recente para a mais antiga. */
+  async odontogramHistory(user: AuthUser, id: string) {
+    if (isPatientOnly(user)) throw new ForbiddenException();
+    await this.assertPatientAccess(user, id);
+    const rows = await this.prisma.odontogramSnapshot.findMany({
+      where: { clinicId: user.clinicId, patientProfileId: id },
+      include: { author: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      createdAt: r.createdAt.toISOString(),
+      author: r.author?.name ?? null,
+      findings: countOdontogramFindings(r.data),
+      data: r.data,
+    }));
+  }
+
   async updateChart(user: AuthUser, id: string, dto: UpdatePatientChartDto) {
     if (isPatientOnly(user)) throw new ForbiddenException();
     const profile = await this.assertPatientAccess(user, id);
+    const cpf = normalizeCpf(dto.cpf);
+    if (cpf) await this.assertCpfFree(user.clinicId, cpf, id);
 
     if (dto.name && dto.name.trim().length >= 2) {
       await this.prisma.user.update({
@@ -83,46 +187,80 @@ export class PatientsService {
     }
 
     const chart = await this.getOrCreateChart(user.clinicId, id);
+
+    let odontogram: Prisma.InputJsonValue | undefined;
+    let odontogramChanged = false;
+    if (dto.odontogram !== undefined) {
+      const next = sanitizeOdontogram(dto.odontogram);
+      const previous = sanitizeOdontogram(chart.odontogram);
+      odontogram = next as unknown as Prisma.InputJsonValue;
+      odontogramChanged = JSON.stringify(next) !== JSON.stringify(previous);
+      if (odontogramChanged) {
+        const hasHistory = await this.prisma.odontogramSnapshot.count({
+          where: { clinicId: user.clinicId, patientProfileId: id },
+        });
+        // Fichas anteriores ao histórico: guarda o estado de partida antes da 1ª alteração.
+        if (!hasHistory && countOdontogramFindings(previous) > 0) {
+          await this.prisma.odontogramSnapshot.create({
+            data: {
+              clinicId: user.clinicId,
+              patientProfileId: id,
+              data: previous as unknown as Prisma.InputJsonValue,
+              createdAt: chart.updatedAt,
+            },
+          });
+        }
+      }
+    }
+
+    const keep = <T>(value: T | undefined) => (value === undefined ? undefined : value);
+
     const updated = await this.prisma.patientChart.update({
       where: { id: chart.id },
       data: {
-        chartNumber: dto.chartNumber === undefined ? undefined : dto.chartNumber,
-        maritalStatus: dto.maritalStatus === undefined ? undefined : dto.maritalStatus,
-        phoneHome: dto.phoneHome === undefined ? undefined : dto.phoneHome,
-        phoneWork: dto.phoneWork === undefined ? undefined : dto.phoneWork,
-        phoneMobile: dto.phoneMobile === undefined ? undefined : dto.phoneMobile,
-        address: dto.address === undefined ? undefined : dto.address,
-        insurance: dto.insurance === undefined ? undefined : dto.insurance,
-        referredBy: dto.referredBy === undefined ? undefined : dto.referredBy,
+        chartNumber: keep(dto.chartNumber),
+        cpf,
+        gender: keep(dto.gender),
+        occupation: keep(dto.occupation),
+        guardianName: keep(dto.guardianName),
+        guardianPhone: keep(dto.guardianPhone),
+        maritalStatus: keep(dto.maritalStatus),
+        phoneHome: keep(dto.phoneHome),
+        phoneWork: keep(dto.phoneWork),
+        phoneMobile: keep(dto.phoneMobile),
+        address: keep(dto.address),
+        insurance: keep(dto.insurance),
+        referredBy: keep(dto.referredBy),
         allergyAntibiotic: dto.allergyAntibiotic,
         allergyAnesthetic: dto.allergyAnesthetic,
-        allergyDetails: dto.allergyDetails === undefined ? undefined : dto.allergyDetails,
-        medSensitivity: dto.medSensitivity === undefined ? undefined : dto.medSensitivity,
-        medSensitivityDetails:
-          dto.medSensitivityDetails === undefined ? undefined : dto.medSensitivityDetails,
-        highBloodPressure: dto.highBloodPressure === undefined ? undefined : dto.highBloodPressure,
-        highBloodPressureDetails:
-          dto.highBloodPressureDetails === undefined ? undefined : dto.highBloodPressureDetails,
-        takingMedication: dto.takingMedication === undefined ? undefined : dto.takingMedication,
-        takingMedicationDetails:
-          dto.takingMedicationDetails === undefined ? undefined : dto.takingMedicationDetails,
-        healthProblems: dto.healthProblems === undefined ? undefined : dto.healthProblems,
-        healthProblemsDetails:
-          dto.healthProblemsDetails === undefined ? undefined : dto.healthProblemsDetails,
-        observations: dto.observations === undefined ? undefined : dto.observations,
-        odontogram:
-          dto.odontogram === undefined
-            ? undefined
-            : (sanitizeOdontogram(dto.odontogram) as unknown as Prisma.InputJsonValue),
-        treatmentPlan: dto.treatmentPlan === undefined ? undefined : dto.treatmentPlan,
+        allergyDetails: keep(dto.allergyDetails),
+        medSensitivity: keep(dto.medSensitivity),
+        medSensitivityDetails: keep(dto.medSensitivityDetails),
+        highBloodPressure: keep(dto.highBloodPressure),
+        highBloodPressureDetails: keep(dto.highBloodPressureDetails),
+        takingMedication: keep(dto.takingMedication),
+        takingMedicationDetails: keep(dto.takingMedicationDetails),
+        healthProblems: keep(dto.healthProblems),
+        healthProblemsDetails: keep(dto.healthProblemsDetails),
+        observations: keep(dto.observations),
+        odontogram,
+        treatmentPlan: keep(dto.treatmentPlan),
         planDate:
-          dto.planDate === undefined
-            ? undefined
-            : dto.planDate
-              ? new Date(dto.planDate)
-              : null,
+          dto.planDate === undefined ? undefined : dto.planDate ? new Date(dto.planDate) : null,
       },
     });
+
+    if (odontogramChanged && odontogram !== undefined) {
+      await this.prisma.odontogramSnapshot.create({
+        data: {
+          clinicId: user.clinicId,
+          patientProfileId: id,
+          authorUserId: user.userId,
+          data: odontogram,
+        },
+      });
+    }
+    await this.audit(user, odontogramChanged ? "UPDATE_CHART_ODONTOGRAM" : "UPDATE_CHART", id);
 
     const fresh = await this.prisma.patientProfile.findUniqueOrThrow({
       where: { id },
@@ -131,11 +269,24 @@ export class PatientsService {
     return mapChart(updated, fresh);
   }
 
+  async setStatus(user: AuthUser, id: string, status: ClinicPatientStatus) {
+    await this.assertPatientAccess(user, id);
+    await this.prisma.clinicPatient.update({
+      where: { clinicId_patientProfileId: { clinicId: user.clinicId, patientProfileId: id } },
+      data: { status },
+    });
+    await this.audit(user, status === "ARCHIVED" ? "ARCHIVE" : "REACTIVATE", id);
+    return { id, status };
+  }
+
   async create(user: AuthUser, dto: CreatePatientDto) {
     if (isPatientOnly(user)) throw new ForbiddenException();
     const email = dto.email.toLowerCase();
+    const cpf = normalizeCpf(dto.cpf) ?? null;
+    if (cpf) await this.assertCpfFree(user.clinicId, cpf);
     const passwordHash = await bcrypt.hash(dto.senha ?? "senha123", 10);
     const existing = await this.prisma.user.findUnique({ where: { email } });
+    const birthDate = dto.birthDate ? new Date(dto.birthDate) : undefined;
     const result = await this.prisma.$transaction(async (tx) => {
       const u =
         existing ??
@@ -144,7 +295,9 @@ export class PatientsService {
         }));
       const profile =
         (await tx.patientProfile.findUnique({ where: { userId: u.id } })) ??
-        (await tx.patientProfile.create({ data: { userId: u.id, phone: dto.phone } }));
+        (await tx.patientProfile.create({
+          data: { userId: u.id, phone: dto.phone, birthDate },
+        }));
       await tx.userClinicRole.upsert({
         where: { userId_clinicId_role: { userId: u.id, clinicId: user.clinicId, role: "PATIENT" } },
         create: { userId: u.id, clinicId: user.clinicId, role: "PATIENT" },
@@ -163,15 +316,30 @@ export class PatientsService {
           clinicId: user.clinicId,
           patientProfileId: profile.id,
           phoneMobile: dto.phone,
+          cpf,
         },
-        update: {},
+        update: cpf ? { cpf } : {},
       });
       return tx.patientProfile.findUniqueOrThrow({
         where: { id: profile.id },
         include: { user: true },
       });
     });
+    await this.audit(user, "CREATE", result.id);
     return mapPatient(result);
+  }
+
+  /** CPF é único por clínica, para evitar fichas duplicadas do mesmo paciente. */
+  private async assertCpfFree(clinicId: string, cpf: string, exceptPatientId?: string) {
+    const other = await this.prisma.patientChart.findFirst({
+      where: {
+        clinicId,
+        cpf,
+        ...(exceptPatientId ? { patientProfileId: { not: exceptPatientId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (other) throw new ConflictException("Já existe um paciente com este CPF");
   }
 
   private async assertPatientAccess(user: AuthUser, id: string) {
@@ -197,6 +365,12 @@ export class PatientsService {
       update: {},
     });
   }
+
+  private audit(user: AuthUser, action: string, entityId: string) {
+    return this.prisma.auditLog.create({
+      data: { clinicId: user.clinicId, userId: user.userId, action, entity: "Patient", entityId },
+    });
+  }
 }
 
 function mapPatient(p: {
@@ -215,32 +389,7 @@ function mapPatient(p: {
 }
 
 function mapChart(
-  chart: {
-    id: string;
-    chartNumber: string | null;
-    maritalStatus: string | null;
-    phoneHome: string | null;
-    phoneWork: string | null;
-    phoneMobile: string | null;
-    address: string | null;
-    insurance: string | null;
-    referredBy: string | null;
-    allergyAntibiotic: boolean;
-    allergyAnesthetic: boolean;
-    allergyDetails: string | null;
-    medSensitivity: boolean | null;
-    medSensitivityDetails: string | null;
-    highBloodPressure: boolean | null;
-    highBloodPressureDetails: string | null;
-    takingMedication: boolean | null;
-    takingMedicationDetails: string | null;
-    healthProblems: boolean | null;
-    healthProblemsDetails: string | null;
-    observations: string | null;
-    odontogram: Prisma.JsonValue;
-    treatmentPlan: string | null;
-    planDate: Date | null;
-  },
+  chart: PatientChart,
   profile: { birthDate: Date | null; phone: string | null; user: { name: string; email: string } },
 ) {
   return {
@@ -249,6 +398,11 @@ function mapChart(
     email: profile.user.email,
     birthDate: profile.birthDate?.toISOString().slice(0, 10) ?? null,
     chartNumber: chart.chartNumber,
+    cpf: chart.cpf,
+    gender: chart.gender,
+    occupation: chart.occupation,
+    guardianName: chart.guardianName,
+    guardianPhone: chart.guardianPhone,
     maritalStatus: chart.maritalStatus,
     phoneHome: chart.phoneHome,
     phoneWork: chart.phoneWork,
