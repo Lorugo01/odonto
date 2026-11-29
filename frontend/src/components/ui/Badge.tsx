@@ -40,6 +40,13 @@ const appointmentTones: Record<string, BadgeTone> = {
   CANCELLED: "neutral",
   COMPLETED: "primary",
   NO_SHOW: "danger",
+  DRAFT: "neutral",
+  SENT: "warning",
+  APPROVED: "success",
+  REJECTED: "danger",
+  IN_PROGRESS: "primary",
+  PENDING: "warning",
+  DONE: "success",
 };
 
 export function StatusBadge({ status, className = "" }: { status: string; className?: string }) {

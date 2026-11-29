@@ -34,7 +34,7 @@ type Page = { items: Entry[]; hasMore: boolean; entities: string[] };
 const ENTITY_LABEL: Record<string, string> = {
   Appointment: "Consulta",
   Patient: "Paciente",
-  TreatmentPlanItem: "Plano de tratamento",
+  TreatmentPlan: "Orçamento / tratamento",
   Service: "Catálogo",
   ClinicalNote: "Evolução clínica",
   Document: "Documento",

@@ -10,9 +10,9 @@ import {
   Loader2,
   MessageCircle,
   NotebookPen,
-  Receipt,
   Save,
   Smile,
+  Stethoscope,
 } from "lucide-react";
 import { api } from "../services/api";
 import { canSeeClinicalNotes } from "../types";
@@ -20,9 +20,9 @@ import { useAuthStore } from "../store/auth";
 import { btn } from "../utils/buttonStyles";
 import { Odontogram, OdontogramData, PlanDraft } from "../components/paciente/odontogram";
 import { OdontogramHistory } from "../components/paciente/odontogram/OdontogramHistory";
-import { TreatmentPlan } from "../components/paciente/TreatmentPlan";
 import { ageFrom, clinicalAlerts, formatAge, maskCpf, maskPhone, whatsappUrl } from "../utils/patient";
 import { ClinicalNotes } from "../components/paciente/ClinicalNotes";
+import { PatientTreatments } from "../components/paciente/tratamentos/PatientTreatments";
 import { PatientDocuments } from "../components/paciente/documentos/PatientDocuments";
 import {
   Card,
@@ -82,7 +82,7 @@ type PatientAppointment = {
   service: { name: string };
 };
 
-type Tab = "ficha" | "plano" | "evolucao" | "documentos" | "historico";
+type Tab = "ficha" | "tratamentos" | "evolucao" | "documentos" | "historico";
 
 const emptyChart: Chart = {
   name: "",
@@ -164,7 +164,7 @@ export default function PacienteDetalhe() {
   const tabs = useMemo(
     () => [
       { id: "ficha" as Tab, label: "Ficha clínica", icon: <ClipboardList size={15} /> },
-      { id: "plano" as Tab, label: "Plano e orçamento", icon: <Receipt size={15} /> },
+      { id: "tratamentos" as Tab, label: "Tratamentos", icon: <Stethoscope size={15} /> },
       ...(showNotes
         ? [{ id: "evolucao" as Tab, label: "Evolução", icon: <NotebookPen size={15} /> }]
         : []),
@@ -298,10 +298,10 @@ export default function PacienteDetalhe() {
         ) : null}
       </Card>
 
-      {tab === "plano" && id ? (
-        <TreatmentPlan
-          patientId={id}
-          canEdit={showNotes}
+      {tab === "tratamentos" && id ? (
+        <PatientTreatments
+          patientProfileId={id}
+          appointments={appointments}
           draft={planDraft}
           onDraftUsed={() => setPlanDraft(null)}
         />
@@ -533,7 +533,7 @@ export default function PacienteDetalhe() {
                 showNotes
                   ? (draft) => {
                       setPlanDraft(draft);
-                      setTab("plano");
+                      setTab("tratamentos");
                     }
                   : undefined
               }
@@ -546,8 +546,8 @@ export default function PacienteDetalhe() {
             </h3>
             <p className="text-center text-xs text-ink-muted">
               Anotações livres. Procedimentos com valor e etapa ficam na aba{" "}
-              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setTab("plano")}>
-                Plano e orçamento
+              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setTab("tratamentos")}>
+                Tratamentos
               </button>
               .
             </p>

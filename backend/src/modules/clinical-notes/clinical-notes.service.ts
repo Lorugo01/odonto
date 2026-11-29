@@ -6,12 +6,15 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
+import { TreatmentPlansService } from "../treatment-plans/treatment-plans.service";
 import { CreateClinicalNoteDto, UpdateClinicalNoteDto } from "./dto/clinical-notes.dto";
 
 type NoteRow = {
   id: string;
   patientProfileId: string;
   appointmentId: string | null;
+  treatmentPlanId: string | null;
+  treatmentPlanItemId: string | null;
   body: string;
   signedAt: Date | null;
   createdAt: Date;
@@ -19,22 +22,31 @@ type NoteRow = {
   authorUserId: string | null;
   author: { name: string } | null;
   appointment: { startsAt: Date; service: { name: string } } | null;
+  treatmentPlanItem: { name: string; tooth: string | null; region: string | null } | null;
 };
 
 const includeRelations = {
   author: { select: { name: true } },
   appointment: { select: { startsAt: true, service: { select: { name: true } } } },
+  treatmentPlanItem: { select: { name: true, tooth: true, region: true } },
 } as const;
 
 @Injectable()
 export class ClinicalNotesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly plans: TreatmentPlansService,
+  ) {}
 
-  async list(user: AuthUser, patientProfileId: string) {
+  async list(user: AuthUser, patientProfileId: string, treatmentPlanId?: string) {
     if (!patientProfileId) throw new BadRequestException("Paciente obrigatório");
     await this.assertPatientInClinic(user, patientProfileId);
     const rows = await this.prisma.clinicalNote.findMany({
-      where: { clinicId: user.clinicId, patientProfileId },
+      where: {
+        clinicId: user.clinicId,
+        patientProfileId,
+        ...(treatmentPlanId ? { treatmentPlanId } : {}),
+      },
       include: includeRelations,
       orderBy: { createdAt: "desc" },
       take: 200,
@@ -44,6 +56,14 @@ export class ClinicalNotesService {
 
   async create(user: AuthUser, dto: CreateClinicalNoteDto) {
     await this.assertPatientInClinic(user, dto.patientProfileId);
+
+    // Evolução só depois do orçamento aprovado (ou já em andamento).
+    const executable = await this.plans.requireExecutablePlan(
+      user,
+      dto.patientProfileId,
+      dto.treatmentPlanId,
+      dto.treatmentPlanItemId,
+    );
 
     // A consulta vinculada precisa ser do mesmo paciente e da mesma clínica.
     if (dto.appointmentId) {
@@ -64,6 +84,8 @@ export class ClinicalNotesService {
         clinicId: user.clinicId,
         patientProfileId: dto.patientProfileId,
         appointmentId: dto.appointmentId ?? null,
+        treatmentPlanId: executable.planId,
+        treatmentPlanItemId: executable.itemId,
         // A autoria vem sempre do token, nunca do corpo da requisição.
         authorUserId: user.userId,
         body: dto.body.trim(),
@@ -149,6 +171,15 @@ export class ClinicalNotesService {
             id: row.appointmentId,
             startsAt: row.appointment.startsAt.toISOString(),
             serviceName: row.appointment.service.name,
+          }
+        : null,
+      treatmentPlanId: row.treatmentPlanId,
+      treatmentItem: row.treatmentPlanItem
+        ? {
+            id: row.treatmentPlanItemId,
+            name: row.treatmentPlanItem.name,
+            tooth: row.treatmentPlanItem.tooth,
+            region: row.treatmentPlanItem.region,
           }
         : null,
       /** Conveniência para a UI não recalcular a regra de edição. */

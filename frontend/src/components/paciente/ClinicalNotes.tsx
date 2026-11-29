@@ -24,10 +24,12 @@ export type ClinicalNote = {
   createdAt: string;
   updatedAt: string;
   appointment: { id: string | null; startsAt: string; serviceName: string } | null;
+  treatmentItem: { id: string | null; name: string; tooth: string | null; region: string | null } | null;
   canEdit: boolean;
 };
 
 type Appointment = { id: string; startsAt: string; service: { name: string } };
+type PlanItem = { id: string; name: string; tooth: string | null; region: string | null };
 
 const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", {
   dateStyle: "short",
@@ -41,9 +43,13 @@ const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", {
 export function ClinicalNotes({
   patientProfileId,
   appointments,
+  treatmentPlanId,
+  planItems,
 }: {
   patientProfileId: string;
   appointments: Appointment[];
+  treatmentPlanId?: string;
+  planItems?: PlanItem[];
 }) {
   const toast = useToast();
   const [notes, setNotes] = useState<ClinicalNote[]>([]);
@@ -52,6 +58,7 @@ export function ClinicalNotes({
 
   const [body, setBody] = useState("");
   const [appointmentId, setAppointmentId] = useState("");
+  const [itemId, setItemId] = useState("");
   const [saving, setSaving] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -61,9 +68,9 @@ export function ClinicalNotes({
   const [signing, setSigning] = useState(false);
 
   async function load() {
-    const { data } = await api.get<ClinicalNote[]>(
-      `/clinical-notes?patientProfileId=${patientProfileId}`,
-    );
+    const query = new URLSearchParams({ patientProfileId });
+    if (treatmentPlanId) query.set("treatmentPlanId", treatmentPlanId);
+    const { data } = await api.get<ClinicalNote[]>(`/clinical-notes?${query.toString()}`);
     setNotes(data);
   }
 
@@ -74,7 +81,7 @@ export function ClinicalNotes({
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Erro ao carregar evoluções"))
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patientProfileId]);
+  }, [patientProfileId, treatmentPlanId]);
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -84,9 +91,12 @@ export function ClinicalNotes({
         patientProfileId,
         body,
         appointmentId: appointmentId || undefined,
+        treatmentPlanId: treatmentPlanId || undefined,
+        treatmentPlanItemId: itemId || undefined,
       });
       setBody("");
       setAppointmentId("");
+      setItemId("");
       await load();
       toast.success("Evolução registrada.");
     } catch (err: unknown) {
@@ -145,6 +155,19 @@ export function ClinicalNotes({
             maxLength={10000}
           />
           <div className="flex flex-wrap items-end justify-between gap-3">
+            {planItems && planItems.length > 0 ? (
+              <Field label="Procedimento" className="min-w-[220px]">
+                <Select value={itemId} onChange={(e) => setItemId(e.target.value)}>
+                  <option value="">Todo o plano</option>
+                  {planItems.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                      {item.tooth ? ` · dente ${item.tooth}` : item.region ? ` · ${item.region}` : ""}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
             <Field label="Vincular à consulta" className="min-w-[240px]">
               <Select
                 value={appointmentId}
@@ -208,6 +231,12 @@ export function ClinicalNotes({
                     ) : (
                       <Badge tone="warning">Rascunho</Badge>
                     )}
+                    {note.treatmentItem ? (
+                      <Badge>
+                        {note.treatmentItem.name}
+                        {note.treatmentItem.tooth ? ` · dente ${note.treatmentItem.tooth}` : ""}
+                      </Badge>
+                    ) : null}
                     {note.appointment ? (
                       <Badge>
                         {note.appointment.serviceName} ·{" "}

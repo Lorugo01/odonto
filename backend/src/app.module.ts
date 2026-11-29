@@ -12,9 +12,9 @@ import { DocumentsModule } from "./modules/documents/documents.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
 import { TreatmentsModule } from "./modules/treatments/treatments.module";
+import { TreatmentPlansModule } from "./modules/treatment-plans/treatment-plans.module";
 import { TeamModule } from "./modules/team/team.module";
 import { ClinicModule } from "./modules/clinic/clinic.module";
-import { TreatmentPlanModule } from "./modules/treatment-plan/treatment-plan.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { HealthController } from "./common/health.controller";
 
@@ -32,9 +32,9 @@ import { HealthController } from "./common/health.controller";
     DashboardModule,
     CatalogModule,
     TreatmentsModule,
+    TreatmentPlansModule,
     TeamModule,
     ClinicModule,
-    TreatmentPlanModule,
     AuditModule,
   ],
   controllers: [HealthController],

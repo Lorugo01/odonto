@@ -535,6 +535,76 @@ async function main() {
     },
   });
 
+  const restore = await upsertService({
+    name: "Restauração",
+    description: "Restauração em resina composta, com isolamento e acabamento.",
+    durationMin: 40,
+    priceCents: 28000,
+  });
+  await prisma.professionalService.upsert({
+    where: { professionalId_serviceId: { professionalId: professional.id, serviceId: restore.id } },
+    update: { active: true },
+    create: { professionalId: professional.id, serviceId: restore.id, active: true },
+  });
+
+  const sentPlan = await upsertTreatmentPlan({
+    clinicId: clinic.id,
+    patientProfileId: helenaProfile.id,
+    professionalId: professional.id,
+    authorUserId: dentistUser.id,
+    paymentPlan: "PARTICULAR",
+    notes: "Proposta para restaurar o 16 e extrair o siso 28, conforme o plano da ficha.",
+    status: "SENT",
+    sentAt: daysFromToday(-1, 16, 0),
+    items: [
+      { serviceId: restore.id, name: "Restauração", tooth: "16", unitCents: 28000 },
+      { serviceId: extraction.id, name: "Extração", tooth: "28", unitCents: 35000 },
+    ],
+  });
+  await issueSeedDocument({
+    clinicId: clinic.id,
+    patientProfileId: helenaProfile.id,
+    authorUserId: dentistUser.id,
+    type: "ORCAMENTO",
+    ctx: letterheadCtx,
+    fields: {
+      paymentPlan: "PARTICULAR",
+      notes: sentPlan.notes,
+      discountCents: 0,
+      items: sentPlan.items.map((item) => ({
+        name: item.name,
+        tooth: item.tooth,
+        region: item.region,
+        qty: item.qty,
+        unitCents: item.unitCents,
+        totalCents: item.totalCents,
+      })),
+    },
+  });
+
+  const approvedPlan = await upsertTreatmentPlan({
+    clinicId: clinic.id,
+    patientProfileId: helenaProfile.id,
+    professionalId: professional.id,
+    authorUserId: dentistUser.id,
+    paymentPlan: "PARTICULAR",
+    notes: "Tratamento já aceito: clareamento após a fase cirúrgica.",
+    status: "APPROVED",
+    sentAt: daysFromToday(-10, 11, 0),
+    decidedAt: daysFromToday(-9, 9, 30),
+    items: [{ serviceId: bleaching.id, name: "Clareamento", region: "arcada superior", unitCents: 45000 }],
+  });
+  await upsertNote({
+    clinicId: clinic.id,
+    patientProfileId: helenaProfile.id,
+    authorUserId: dentistUser.id,
+    appointmentId: todayAppt.id,
+    treatmentPlanId: approvedPlan.id,
+    treatmentPlanItemId: approvedPlan.items[0]?.id,
+    body: "Paciente aprovou o orçamento de clareamento. Moldagem e registro de cor inicial. Início previsto após a cicatrização da extração.",
+    signedAt: daysFromToday(-2, 10, 20),
+  });
+
   console.log("Seed ok. Logins (senha: senha123):");
   console.log("  admin@sorriso.com (administradora + dentista)");
   console.log("  dentista@sorriso.com");
@@ -610,20 +680,109 @@ async function upsertNote(data: {
   clinicId: string;
   patientProfileId: string;
   authorUserId: string;
-  appointmentId: string;
+  appointmentId?: string;
+  treatmentPlanId?: string;
+  treatmentPlanItemId?: string;
   body: string;
   signedAt: Date;
 }) {
   const existing = await prisma.clinicalNote.findFirst({
-    where: { appointmentId: data.appointmentId, patientProfileId: data.patientProfileId },
+    where: data.appointmentId
+      ? { appointmentId: data.appointmentId, patientProfileId: data.patientProfileId }
+      : { treatmentPlanId: data.treatmentPlanId, patientProfileId: data.patientProfileId, body: data.body },
   });
   if (existing) {
     return prisma.clinicalNote.update({
       where: { id: existing.id },
-      data: { body: data.body, signedAt: data.signedAt, authorUserId: data.authorUserId },
+      data: {
+        body: data.body,
+        signedAt: data.signedAt,
+        authorUserId: data.authorUserId,
+        treatmentPlanId: data.treatmentPlanId,
+        treatmentPlanItemId: data.treatmentPlanItemId,
+      },
     });
   }
   return prisma.clinicalNote.create({ data });
+}
+
+async function upsertTreatmentPlan(data: {
+  clinicId: string;
+  patientProfileId: string;
+  professionalId: string;
+  authorUserId: string;
+  paymentPlan: "PARTICULAR" | "CONVENIO";
+  notes?: string;
+  status: "SENT" | "APPROVED";
+  sentAt: Date;
+  decidedAt?: Date;
+  items: Array<{ serviceId?: string; name: string; tooth?: string; region?: string; unitCents: number }>;
+}) {
+  const subtotalCents = data.items.reduce((sum, item) => sum + item.unitCents, 0);
+  const existing = await prisma.treatmentPlan.findFirst({
+    where: {
+      clinicId: data.clinicId,
+      patientProfileId: data.patientProfileId,
+      status: data.status,
+      notes: data.notes ?? null,
+    },
+    include: { items: true },
+  });
+  const payload = {
+    professionalId: data.professionalId,
+    authorUserId: data.authorUserId,
+    paymentPlan: data.paymentPlan,
+    notes: data.notes ?? null,
+    subtotalCents,
+    discountCents: 0,
+    totalCents: subtotalCents,
+    status: data.status,
+    sentAt: data.sentAt,
+    decidedAt: data.decidedAt ?? null,
+  };
+  if (existing) {
+    await prisma.treatmentPlanItem.deleteMany({ where: { treatmentPlanId: existing.id } });
+    return prisma.treatmentPlan.update({
+      where: { id: existing.id },
+      data: {
+        ...payload,
+        items: {
+          create: data.items.map((item, index) => ({
+            serviceId: item.serviceId,
+            name: item.name,
+            tooth: item.tooth ?? null,
+            region: item.region ?? null,
+            qty: 1,
+            unitCents: item.unitCents,
+            totalCents: item.unitCents,
+            sortOrder: index,
+            status: data.status === "APPROVED" ? "PENDING" : "PENDING",
+          })),
+        },
+      },
+      include: { items: true },
+    });
+  }
+  return prisma.treatmentPlan.create({
+    data: {
+      clinicId: data.clinicId,
+      patientProfileId: data.patientProfileId,
+      ...payload,
+      items: {
+        create: data.items.map((item, index) => ({
+          serviceId: item.serviceId,
+          name: item.name,
+          tooth: item.tooth ?? null,
+          region: item.region ?? null,
+          qty: 1,
+          unitCents: item.unitCents,
+          totalCents: item.unitCents,
+          sortOrder: index,
+        })),
+      },
+    },
+    include: { items: true },
+  });
 }
 
 async function issueSeedDocument(input: {

@@ -14,7 +14,8 @@ export type DocumentTypeCode =
   | "DECLARACAO"
   | "ENCAMINHAMENTO"
   | "ORIENTACAO"
-  | "ANOTACAO";
+  | "ANOTACAO"
+  | "ORCAMENTO";
 
 export type IssueRole = "CLINIC_ADMIN" | "DENTIST" | "RECEPTION";
 
@@ -139,6 +140,41 @@ function plural(count: number, singular: string, many: string) {
   return count === 1 ? singular : many;
 }
 
+function money(cents: number) {
+  return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+type BudgetLine = {
+  name: string;
+  tooth: string | null;
+  region: string | null;
+  qty: number;
+  unitCents: number;
+  totalCents: number;
+};
+
+function budgetItems(fields: DocumentFields): BudgetLine[] {
+  const raw = fields.items;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new BadRequestException("Inclua pelo menos um procedimento no orçamento");
+  }
+  return raw.map((item, index) => {
+    const entry = (item ?? {}) as DocumentFields;
+    const position = index + 1;
+    const qty = Number(entry.qty ?? 1);
+    const unitCents = Number(entry.unitCents ?? 0);
+    const totalCents = Number(entry.totalCents ?? qty * unitCents);
+    return {
+      name: text(entry, "name", `o procedimento ${position}`, 120),
+      tooth: optionalText(entry, "tooth", `o dente do procedimento ${position}`, 8),
+      region: optionalText(entry, "region", `a região do procedimento ${position}`, 80),
+      qty: Number.isInteger(qty) && qty > 0 ? qty : 1,
+      unitCents: Number.isInteger(unitCents) ? unitCents : 0,
+      totalCents: Number.isInteger(totalCents) ? totalCents : 0,
+    };
+  });
+}
+
 // --- Modelos -------------------------------------------------------------
 
 const CLINICAL: IssueRole[] = ["CLINIC_ADMIN", "DENTIST"];
@@ -176,7 +212,7 @@ export const DOCUMENT_TEMPLATES: Record<DocumentTypeCode, Template> = {
       const lines = [
         patientLine(ctx),
         "",
-        `Atesto, para os devidos fins, que o(a) paciente acima esteve sob meus cuidados profissionais e necessita de afastamento de suas atividades por ${days} ${plural(days, "dia", "dias")}, a contar de ${formatDate(startDate, ctx)}.`,
+        `Atesto, para os devidos fins de justificativa de falta, que o(a) paciente acima esteve sob meus cuidados profissionais e necessita de afastamento de suas atividades por ${days} ${plural(days, "dia", "dias")}, a contar de ${formatDate(startDate, ctx)}.`,
       ];
       if (reason) lines.push("", `Motivo: ${reason}`);
       if (cid) lines.push("", `CID: ${cid}`);
@@ -250,6 +286,39 @@ export const DOCUMENT_TEMPLATES: Record<DocumentTypeCode, Template> = {
     roles: ADMINISTRATIVE,
     title: (fields) => text(fields, "title", "o título do documento", 150),
     render: (fields, ctx) => [patientLine(ctx), "", text(fields, "body", "o conteúdo")].join("\n"),
+  },
+
+  ORCAMENTO: {
+    label: "Orçamento",
+    roles: CLINICAL,
+    title: () => "Orçamento odontológico",
+    render: (fields, ctx) => {
+      const items = budgetItems(fields);
+      const paymentPlan = fields.paymentPlan === "CONVENIO" ? "Convênio" : "Particular";
+      const insurance = optionalText(fields, "insuranceName", "o convênio", 120);
+      const notes = optionalText(fields, "notes", "as observações");
+      const discountCents = Number(fields.discountCents ?? 0);
+      const subtotal = items.reduce((sum, item) => sum + item.totalCents, 0);
+      const discount = Number.isInteger(discountCents) ? Math.max(0, discountCents) : 0;
+      const lines = [
+        patientLine(ctx),
+        "",
+        `Plano: ${paymentPlan}${insurance ? ` (${insurance})` : ""}`,
+        "",
+        "Procedimentos:",
+      ];
+      items.forEach((item, index) => {
+        const place = item.tooth ? `dente ${item.tooth}` : item.region;
+        const qty = item.qty > 1 ? ` × ${item.qty}` : "";
+        lines.push(`${index + 1}) ${item.name}${place ? ` — ${place}` : ""}${qty}: ${money(item.totalCents)}`);
+      });
+      lines.push("", `Subtotal: ${money(subtotal)}`);
+      if (discount > 0) lines.push(`Desconto: ${money(discount)}`);
+      lines.push(`Total: ${money(subtotal - discount)}`);
+      if (notes) lines.push("", `Observações: ${notes}`);
+      lines.push("", "Este orçamento depende da sua aprovação para o tratamento ser iniciado.");
+      return lines.join("\n");
+    },
   },
 };
 

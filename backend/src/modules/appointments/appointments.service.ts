@@ -133,6 +133,25 @@ export class AppointmentsService {
       throw new BadRequestException("Você já tem um horário neste período");
     }
 
+    let treatmentPlanItemId: string | null = null;
+    if (dto.treatmentPlanItemId) {
+      const item = await this.prisma.treatmentPlanItem.findFirst({
+        where: { id: dto.treatmentPlanItemId },
+        include: { plan: { select: { clinicId: true, patientProfileId: true, status: true } } },
+      });
+      if (
+        !item ||
+        item.plan.clinicId !== user.clinicId ||
+        item.plan.patientProfileId !== patientProfileId
+      ) {
+        throw new BadRequestException("Item de tratamento inválido");
+      }
+      if (item.plan.status !== "APPROVED" && item.plan.status !== "IN_PROGRESS") {
+        throw new BadRequestException("A consulta só pode ligar a um tratamento já aprovado");
+      }
+      treatmentPlanItemId = item.id;
+    }
+
     const created = await this.prisma.appointment.create({
       data: {
         clinicId: user.clinicId,
@@ -143,6 +162,7 @@ export class AppointmentsService {
         endsAt,
         status: patientRequest ? "REQUESTED" : "SCHEDULED",
         patientNote: dto.patientNote?.trim() || null,
+        treatmentPlanItemId,
       },
       include: includeRelations,
     });

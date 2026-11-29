@@ -21,6 +21,11 @@ export class CreateAppointmentDto {
   @IsString()
   @MaxLength(500)
   patientNote?: string;
+
+  /** Item de tratamento aprovado ao qual a consulta se refere. */
+  @IsOptional()
+  @IsString()
+  treatmentPlanItemId?: string;
 }
 
 export class PatchAppointmentDto {

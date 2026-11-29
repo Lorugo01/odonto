@@ -13,7 +13,7 @@ npm run db:setup
 npm run dev
 ```
 
-Isso sobe **API + front** juntos. O script libera as portas `3000` e `5173` antes de iniciar (e de novo no Ctrl+C), evitando o erro de porta ocupada no Windows com o Nest `--watch`.
+Isso sobe **API + front** juntos. Antes de subir, aplica as migrações pendentes do Prisma (`migrate deploy`, sem apagar dados) e regenera o Prisma Client se o `schema.prisma` mudou — útil depois de um `git pull`. O script libera as portas `3000` e `5173` antes de iniciar (e de novo no Ctrl+C), evitando o erro de porta ocupada no Windows com o Nest `--watch`.
 
 - Front: http://localhost:5173 (proxy `/api` → :3000)
 - API: http://localhost:3000

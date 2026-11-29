@@ -1,9 +1,12 @@
 /**
  * Sobe backend (:3000) + frontend (:5173) a partir da raiz.
- * Libera as portas antes e mata os filhos no Ctrl+C (Windows incluso).
+ * Libera as portas, sincroniza o Prisma (migrações + client) e mata os
+ * filhos no Ctrl+C (Windows incluso).
  */
 const { spawn } = require("child_process");
 const path = require("path");
+const fs = require("fs");
+const crypto = require("crypto");
 
 const root = path.resolve(__dirname, "..");
 const isWin = process.platform === "win32";
@@ -17,6 +20,58 @@ function freePorts() {
     });
     child.on("exit", () => resolve());
   });
+}
+
+const backendDir = path.join(root, "backend");
+const prismaBin = path.join(backendDir, "node_modules", ".bin", isWin ? "prisma.cmd" : "prisma");
+const schemaPath = path.join(backendDir, "prisma", "schema.prisma");
+/** Hash do schema usado no último `prisma generate` feito por este script. */
+const schemaHashFile = path.join(backendDir, "node_modules", ".prisma", "dev-schema.hash");
+
+function runPrisma(args) {
+  return new Promise((resolve) => {
+    const child = spawn(`"${prismaBin}"`, args, {
+      cwd: backendDir,
+      stdio: "inherit",
+      shell: true,
+    });
+    child.on("exit", (code) => resolve(code ?? 1));
+    child.on("error", () => resolve(1));
+  });
+}
+
+/**
+ * Antes de subir: aplica migrações pendentes (ex.: vindas de um git pull) e
+ * regenera o Prisma Client quando o schema mudou. `migrate deploy` só aplica
+ * o que falta e nunca apaga dados.
+ */
+async function syncPrisma() {
+  if (!fs.existsSync(prismaBin)) {
+    console.error("[dev] Prisma não encontrado. Rode: npm install --prefix backend");
+    process.exit(1);
+  }
+
+  console.log("[dev] Prisma: aplicando migrações pendentes...");
+  if ((await runPrisma(["migrate", "deploy"])) !== 0) {
+    console.error(
+      "[dev] Falha ao aplicar as migrações. Verifique se o Postgres está no ar e o DATABASE_URL em backend/.env.",
+    );
+    process.exit(1);
+  }
+
+  const hash = crypto.createHash("sha256").update(fs.readFileSync(schemaPath)).digest("hex");
+  const previous = fs.existsSync(schemaHashFile) ? fs.readFileSync(schemaHashFile, "utf8").trim() : "";
+  if (hash === previous) {
+    console.log("[dev] Prisma: client já está atualizado.");
+    return;
+  }
+  console.log("[dev] Prisma: schema mudou, gerando o client...");
+  if ((await runPrisma(["generate"])) !== 0) {
+    console.error("[dev] Falha no prisma generate.");
+    process.exit(1);
+  }
+  fs.mkdirSync(path.dirname(schemaHashFile), { recursive: true });
+  fs.writeFileSync(schemaHashFile, hash);
 }
 
 /** @type {import('child_process').ChildProcess[]} */
@@ -85,6 +140,8 @@ process.on("SIGTERM", () => void shutdown(0));
 
 (async () => {
   await freePorts();
+  // Com a API parada (portas livres) o engine do Prisma não fica travado no Windows.
+  await syncPrisma();
   console.log("[dev] Backend → http://localhost:3000");
   console.log("[dev] Frontend → http://localhost:5173");
   start("api", ["run", "start:dev", "--prefix", "backend"], "\x1b[36m");

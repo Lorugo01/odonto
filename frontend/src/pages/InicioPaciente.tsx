@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarPlus, Clock, FileText, Stethoscope } from "lucide-react";
+import { CalendarPlus, Clock, FileText, Receipt, Stethoscope } from "lucide-react";
 import { api } from "../services/api";
 import { btn } from "../utils/buttonStyles";
+import { formatCents } from "../utils/money";
 import { useAuthStore } from "../store/auth";
 import {
   Card,
@@ -22,6 +23,12 @@ type PatientHome = {
     status: string;
   } | null;
   recentDocuments: Array<{ id: string; title: string; type?: string; createdAt?: string }>;
+  pendingBudgets: Array<{
+    id: string;
+    totalCents: number;
+    professionalName: string;
+    sentAt: string;
+  }>;
 };
 
 const dateFmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "full" });
@@ -51,6 +58,33 @@ export default function InicioPaciente() {
         <p className="text-sm text-ink-muted">Olá{firstName ? `, ${firstName}` : ""}</p>
         <p className="text-lg font-bold text-ink">Bem-vindo à Clínica</p>
       </Card>
+
+      {(data?.pendingBudgets?.length ?? 0) > 0 ? (
+        <Card>
+          <CardHeader
+            title="Orçamentos aguardando você"
+            icon={<Receipt size={18} />}
+            actions={
+              <Link to="/meus-orcamentos" className="text-sm font-medium text-primary">
+                Ver todos
+              </Link>
+            }
+          />
+          <ul className="divide-y divide-line">
+            {data?.pendingBudgets.map((plan) => (
+              <li key={plan.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                <span className="min-w-0 flex-1 text-ink">
+                  {plan.professionalName}
+                  <span className="ml-2 text-ink-muted">{formatCents(plan.totalCents)}</span>
+                </span>
+                <Link to="/meus-orcamentos" className={btn.primarySm}>
+                  Revisar
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader

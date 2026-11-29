@@ -18,8 +18,12 @@ export class ClinicalNotesController {
   constructor(private readonly notes: ClinicalNotesService) {}
 
   @Get()
-  list(@CurrentUser() user: AuthUser, @Query("patientProfileId") patientProfileId: string) {
-    return this.notes.list(user, patientProfileId);
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query("patientProfileId") patientProfileId: string,
+    @Query("treatmentPlanId") treatmentPlanId?: string,
+  ) {
+    return this.notes.list(user, patientProfileId, treatmentPlanId);
   }
 
   @Post()

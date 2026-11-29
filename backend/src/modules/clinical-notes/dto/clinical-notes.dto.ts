@@ -15,6 +15,14 @@ export class CreateClinicalNoteDto {
   @IsOptional()
   @IsString()
   appointmentId?: string;
+
+  @IsOptional()
+  @IsString()
+  treatmentPlanId?: string;
+
+  @IsOptional()
+  @IsString()
+  treatmentPlanItemId?: string;
 }
 
 export class UpdateClinicalNoteDto {

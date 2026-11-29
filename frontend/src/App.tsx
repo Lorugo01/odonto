@@ -19,6 +19,7 @@ import Consultas from "./pages/Consultas";
 import Agendar from "./pages/Agendar";
 import MeusDocumentos from "./pages/MeusDocumentos";
 import Auditoria from "./pages/Auditoria";
+import MeusOrcamentos from "./pages/MeusOrcamentos";
 
 export default function App() {
   return (
@@ -52,6 +53,7 @@ export default function App() {
           <Route path="/inicio" element={<InicioPaciente />} />
           <Route path="/consultas" element={<Consultas />} />
           <Route path="/agendar" element={<Agendar />} />
+          <Route path="/meus-orcamentos" element={<MeusOrcamentos />} />
           <Route path="/meus-documentos" element={<MeusDocumentos />} />
         </Route>
       </Route>

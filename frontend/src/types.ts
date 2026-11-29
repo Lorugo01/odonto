@@ -37,6 +37,13 @@ export const statusLabel: Record<string, string> = {
   CANCELLED: "Cancelada",
   COMPLETED: "Concluída",
   NO_SHOW: "Falta",
+  DRAFT: "Rascunho",
+  SENT: "Aguardando aprovação",
+  APPROVED: "Aprovado",
+  REJECTED: "Recusado",
+  IN_PROGRESS: "Em andamento",
+  PENDING: "Pendente",
+  DONE: "Concluído",
 };
 
 export const roleLabel: Record<Role, string> = {

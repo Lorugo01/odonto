@@ -141,23 +141,29 @@ export class DashboardController {
     } | null = null;
     if (can(user, "CLINIC_ADMIN")) {
       const [revenue, approved, planned] = await Promise.all([
+        // Procedimentos concluídos no mês (item marcado como feito no período)
         this.prisma.treatmentPlanItem.aggregate({
-          where: { clinicId, status: "DONE", doneAt: { gte: monthStart, lte: end } },
-          _sum: { priceCents: true },
+          where: { plan: { clinicId }, status: "DONE", updatedAt: { gte: monthStart, lte: end } },
+          _sum: { totalCents: true },
         }),
+        // Aprovado pelo paciente e ainda por executar
         this.prisma.treatmentPlanItem.aggregate({
-          where: { clinicId, status: "APPROVED" },
-          _sum: { priceCents: true },
+          where: {
+            plan: { clinicId, status: { in: ["APPROVED", "IN_PROGRESS"] } },
+            status: { in: ["PENDING", "IN_PROGRESS"] },
+          },
+          _sum: { totalCents: true },
         }),
-        this.prisma.treatmentPlanItem.aggregate({
-          where: { clinicId, status: "PLANNED" },
-          _sum: { priceCents: true },
+        // Orçamentos enviados aguardando a decisão do paciente
+        this.prisma.treatmentPlan.aggregate({
+          where: { clinicId, status: "SENT" },
+          _sum: { totalCents: true },
         }),
       ]);
       finance = {
-        revenueMonthCents: revenue._sum.priceCents ?? 0,
-        approvedOpenCents: approved._sum.priceCents ?? 0,
-        awaitingApprovalCents: planned._sum.priceCents ?? 0,
+        revenueMonthCents: revenue._sum.totalCents ?? 0,
+        approvedOpenCents: approved._sum.totalCents ?? 0,
+        awaitingApprovalCents: planned._sum.totalCents ?? 0,
       };
     }
 
@@ -180,7 +186,7 @@ export class DashboardController {
   @Roles("PATIENT")
   async patientHome(@CurrentUser() user: AuthUser) {
     const profile = await this.prisma.patientProfile.findUnique({ where: { userId: user.userId } });
-    if (!profile) return { nextAppointment: null, recentDocuments: [] };
+    if (!profile) return { nextAppointment: null, recentDocuments: [], pendingBudgets: [] };
     const next = await this.prisma.appointment.findFirst({
       where: {
         clinicId: user.clinicId,
@@ -201,6 +207,12 @@ export class DashboardController {
       orderBy: { createdAt: "desc" },
       take: 5,
     });
+    const pendingBudgets = await this.prisma.treatmentPlan.findMany({
+      where: { clinicId: user.clinicId, patientProfileId: profile.id, status: "SENT" },
+      include: { professional: { include: { user: { select: { name: true } } } } },
+      orderBy: { sentAt: "desc" },
+      take: 5,
+    });
     return {
       nextAppointment: next
         ? {
@@ -216,6 +228,12 @@ export class DashboardController {
         title: d.title,
         type: d.type,
         createdAt: d.createdAt.toISOString(),
+      })),
+      pendingBudgets: pendingBudgets.map((plan) => ({
+        id: plan.id,
+        totalCents: plan.totalCents,
+        professionalName: plan.professional.user.name,
+        sentAt: plan.sentAt?.toISOString() ?? plan.createdAt.toISOString(),
       })),
     };
   }

@@ -5,6 +5,7 @@ import {
   CalendarPlus,
   FileText,
   Home,
+  Receipt,
   LayoutDashboard,
   Palette,
   ShieldCheck,
@@ -25,6 +26,7 @@ export const patientLinks: NavLinkItem[] = [
   { to: "/inicio", label: "Início", icon: <Home {...iconProps} /> },
   { to: "/consultas", label: "Consultas", icon: <CalendarDays {...iconProps} /> },
   { to: "/agendar", label: "Solicitar", icon: <CalendarPlus {...iconProps} /> },
+  { to: "/meus-orcamentos", label: "Orçamentos", icon: <Receipt {...iconProps} /> },
   { to: "/meus-documentos", label: "Documentos", icon: <FileText {...iconProps} /> },
 ];
 
