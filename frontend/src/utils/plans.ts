@@ -3,6 +3,8 @@ export type PlanInfo = {
   name: string;
   description: string | null;
   maxProfessionals: number | null;
+  /** Espaço para arquivos em MB; null = ilimitado */
+  storageMb?: number | null;
   monthlyCents: number;
   yearlyCents: number;
 };

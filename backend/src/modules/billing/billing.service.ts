@@ -14,7 +14,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { localDateKey } from "../../common/utils/date.util";
 import { AsaasClient, AsaasPayment } from "./asaas.client";
-import { countDentists, daysLeft, hasAccess, nextPeriodEnd } from "./billing.rules";
+import { storageQuota, countDentists, daysLeft, hasAccess, nextPeriodEnd } from "./billing.rules";
 
 const PAID = new Set(["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"]);
 
@@ -60,7 +60,7 @@ export class BillingService {
   }
 
   async summary(user: AuthUser) {
-    const [sub, payments, dentists, plans] = await Promise.all([
+    const [sub, payments, dentists, plans, storage] = await Promise.all([
       this.prisma.subscription.findUnique({ where: { clinicId: user.clinicId }, include: { plan: true } }),
       this.prisma.billingPayment.findMany({
         where: { clinicId: user.clinicId },
@@ -69,10 +69,12 @@ export class BillingService {
       }),
       countDentists(this.prisma, user.clinicId),
       this.plans(),
+      storageQuota(this.prisma, user.clinicId),
     ]);
     return {
       mode: this.mode,
       dentists,
+      storage,
       plans,
       subscription: sub
         ? {
@@ -115,6 +117,13 @@ export class BillingService {
     if (plan.maxProfessionals != null && dentists > plan.maxProfessionals) {
       throw new BadRequestException(
         `A clínica tem ${dentists} dentistas e o plano ${plan.name} permite ${plan.maxProfessionals}. Escolha um plano maior.`,
+      );
+    }
+    // Plano menor que os arquivos já guardados: a clínica ficaria sem poder enviar nada.
+    const { usedBytes } = await storageQuota(this.prisma, user.clinicId);
+    if (plan.storageMb != null && usedBytes > plan.storageMb * 1024 * 1024) {
+      throw new BadRequestException(
+        `A clínica já usa ${(usedBytes / 1024 ** 3).toFixed(1).replace(".", ",")} GB em arquivos e o plano ${plan.name} tem ${Math.round(plan.storageMb / 1024)} GB. Escolha um plano maior.`,
       );
     }
     const document = input.document.replace(/\D/g, "");
@@ -371,6 +380,7 @@ export function mapPlan(p: {
   name: string;
   description: string | null;
   maxProfessionals: number | null;
+  storageMb: number | null;
   monthlyCents: number;
   yearlyCents: number;
 }) {
@@ -379,6 +389,7 @@ export function mapPlan(p: {
     name: p.name,
     description: p.description,
     maxProfessionals: p.maxProfessionals,
+    storageMb: p.storageMb,
     monthlyCents: p.monthlyCents,
     yearlyCents: p.yearlyCents,
   };

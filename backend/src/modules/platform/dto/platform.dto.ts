@@ -52,6 +52,8 @@ export class UpdateClinicDto {
   @IsOptional() @IsString() @MaxLength(30) phone?: string;
   @IsOptional() @IsString() @MaxLength(160) email?: string;
   @IsOptional() @IsEnum(ClinicStatus, { message: "Situação inválida" }) status?: ClinicStatus;
+  /** Espaço de arquivos da clínica em MB; null volta a valer o do plano. */
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(100) @Max(10_000_000) storageLimitMb?: number | null;
 }
 
 export class AddAdminDto {
@@ -76,6 +78,8 @@ export class UpdatePlanDto {
   @IsOptional() @IsString() @MaxLength(160) description?: string;
   /** null = ilimitado */
   @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(1) @Max(500) maxProfessionals?: number | null;
+  /** MB; null = ilimitado */
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(100) @Max(10_000_000) storageMb?: number | null;
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) monthlyCents?: number;
   @IsOptional() @IsInt() @Min(0) @Max(100_000_000) yearlyCents?: number;
   @IsOptional() @IsBoolean() active?: boolean;

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Badge } from "../../components/ui";
+import { StorageQuota } from "../../components/billing/StorageUsage";
 
 export type BillingInfo = {
   status: "TRIALING" | "ACTIVE" | "PAST_DUE" | "CANCELED" | "COMPLIMENTARY" | null;
@@ -36,6 +37,7 @@ export type ClinicDetail = {
   email: string | null;
   createdAt: string;
   usage: { patients: number; appointments30d: number; treatmentPlans: number; documents: number };
+  storage: StorageQuota & { overrideMb: number | null };
   team: Array<{ id: string; name: string; email: string; roles: string[]; invitePending: boolean }>;
   recentActivity: Array<{ action: string; entity: string; userName: string | null; createdAt: string }>;
   billing: BillingInfo & {

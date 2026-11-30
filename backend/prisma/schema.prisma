@@ -60,6 +60,8 @@ enum TreatmentPlanItemStatus {
 model Clinic {
   id               String       @id @default(cuid())
   name             String
+  /// Espaço para arquivos definido pelo gestor (MB); vazio = o do plano
+  storageLimitMb   Int?
   slug             String       @unique
   timezone         String       @default("America/Sao_Paulo")
   status           ClinicStatus @default(ACTIVE)
@@ -672,6 +674,8 @@ model Plan {
   description      String?
   /// Vazio = ilimitado
   maxProfessionals Int?
+  /// Espaço para arquivos dos pacientes, em MB. Vazio = ilimitado
+  storageMb        Int?
   monthlyCents     Int
   yearlyCents      Int
   active           Boolean        @default(true)

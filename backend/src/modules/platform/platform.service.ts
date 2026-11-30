@@ -12,6 +12,7 @@ import { AuthService } from "../auth/auth.service";
 import { AddAdminDto, BillingActionDto, CreateClinicDto, UpdatePlanDto, UpdateClinicDto } from "./dto/platform.dto";
 import { TRIAL_DAYS, hasAccess } from "../billing/billing.rules";
 import { localDateKey } from "../../common/utils/date.util";
+import { storageQuota } from "../billing/billing.rules";
 
 type SubRow = {
   status: string;
@@ -113,7 +114,7 @@ export class PlatformService {
       take: 12,
     });
     const since = new Date(Date.now() - 30 * DAY);
-    const [team, patients, appts30d, plans, documents, recent] = await Promise.all([
+    const [team, patients, appts30d, plans, documents, recent, storage] = await Promise.all([
       this.prisma.userClinicRole.findMany({
         where: { clinicId: id, role: { not: "PATIENT" } },
         include: { user: { select: { id: true, name: true, email: true, createdAt: true, passwordTokens: { where: { usedAt: null, purpose: "INVITE", expiresAt: { gt: new Date() } }, select: { id: true } } } } },
@@ -129,6 +130,7 @@ export class PlatformService {
         take: 8,
         include: { user: { select: { name: true } } },
       }),
+      storageQuota(this.prisma, id),
     ]);
 
     // Um usuário pode acumular papéis: agrupa por pessoa.
@@ -156,6 +158,8 @@ export class PlatformService {
       email: clinic.email,
       createdAt: clinic.createdAt.toISOString(),
       usage: { patients, appointments30d: appts30d, treatmentPlans: plans, documents },
+      /** Espaço de arquivos: uso, limite efetivo e ajuste do gestor (MB). */
+      storage: { ...storage, overrideMb: clinic.storageLimitMb },
       billing: {
         ...billingOf(clinic.subscription),
         billingDocument: clinic.subscription?.billingDocument ?? null,
@@ -221,6 +225,7 @@ export class PlatformService {
         phone: clean(dto.phone),
         email: clean(dto.email),
         status: dto.status,
+        storageLimitMb: dto.storageLimitMb,
       },
     });
     if (dto.status && dto.status !== clinic.status) {
@@ -274,6 +279,7 @@ export class PlatformService {
       name: p.name,
       description: p.description,
       maxProfessionals: p.maxProfessionals,
+      storageMb: p.storageMb,
       monthlyCents: p.monthlyCents,
       yearlyCents: p.yearlyCents,
       active: p.active,
@@ -291,6 +297,7 @@ export class PlatformService {
         name: dto.name?.trim() || undefined,
         description: dto.description === undefined ? undefined : dto.description.trim() || null,
         maxProfessionals: dto.maxProfessionals === undefined ? undefined : dto.maxProfessionals,
+        storageMb: dto.storageMb === undefined ? undefined : dto.storageMb,
         monthlyCents: dto.monthlyCents,
         yearlyCents: dto.yearlyCents,
         active: dto.active,

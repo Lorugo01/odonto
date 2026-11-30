@@ -36,6 +36,7 @@ import {
 } from "../../components/ui";
 import { ClinicDetail, ClinicStatusBadge, InviteLinkBox, ROLE_TEXT, slugify } from "./shared";
 import { SubscriptionCard } from "./SubscriptionCard";
+import { StorageCard } from "./StorageCard";
 
 const dateFmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
@@ -219,6 +220,7 @@ export default function PlataformaClinica() {
       ) : null}
 
       <SubscriptionCard clinic={clinic} onChanged={apply} />
+      <StorageCard clinic={clinic} onChanged={apply} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Pacientes" value={String(clinic.usage.patients)} icon={<Users size={20} />} />

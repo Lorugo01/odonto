@@ -13,6 +13,7 @@ import { join, resolve } from "path";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { can, isPatientOnly } from "../../common/utils/permissions.util";
+import { assertStorageFor, storageQuota } from "../billing/billing.rules";
 
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
@@ -68,6 +69,10 @@ export class PatientFilesService {
     return rows.map(map);
   }
 
+  storage(user: AuthUser) {
+    return storageQuota(this.prisma, user.clinicId);
+  }
+
   /** Arquivos que a clínica liberou para o próprio paciente. */
   async mine(user: AuthUser) {
     const profile = await this.prisma.patientProfile.findUnique({ where: { userId: user.userId } });
@@ -97,6 +102,7 @@ export class PatientFilesService {
 
     const mimeType = detectMime(file.buffer);
     if (!mimeType) throw new BadRequestException("Envie uma imagem (JPG, PNG, WEBP) ou um PDF");
+    await assertStorageFor(this.prisma, user.clinicId, file.size);
 
     const storageKey = `${user.clinicId}/${randomBytes(16).toString("hex")}`;
     const path = this.pathOf(storageKey);

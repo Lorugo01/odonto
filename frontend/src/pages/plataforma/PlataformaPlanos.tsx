@@ -10,18 +10,20 @@ type AdminPlan = {
   name: string;
   description: string | null;
   maxProfessionals: number | null;
+  storageMb: number | null;
   monthlyCents: number;
   yearlyCents: number;
   active: boolean;
   subscribers: number;
 };
 
-type Draft = { name: string; description: string; max: string; monthly: string; yearly: string; active: boolean };
+type Draft = { name: string; description: string; max: string; storageGb: string; monthly: string; yearly: string; active: boolean };
 
 const toDraft = (p: AdminPlan): Draft => ({
   name: p.name,
   description: p.description ?? "",
   max: p.maxProfessionals == null ? "" : String(p.maxProfessionals),
+  storageGb: p.storageMb == null ? "" : String(Math.round((p.storageMb / 1024) * 10) / 10),
   monthly: centsToInput(p.monthlyCents),
   yearly: centsToInput(p.yearlyCents),
   active: p.active,
@@ -54,12 +56,15 @@ export default function PlataformaPlanos() {
     if (monthly == null || yearly == null) return toast.error("Preço inválido");
     const max = d.max.trim() === "" ? null : Number(d.max);
     if (max !== null && (!Number.isInteger(max) || max < 1)) return toast.error("Limite de dentistas inválido");
+    const gb = d.storageGb.trim() === "" ? null : Number(d.storageGb.replace(",", "."));
+    if (gb !== null && (!Number.isFinite(gb) || gb < 0.1)) return toast.error("Espaço inválido (mínimo 0,1 GB)");
     setSaving(code);
     try {
       const { data } = await api.patch<AdminPlan[]>(`/platform/plans/${code}`, {
         name: d.name,
         description: d.description,
         maxProfessionals: max,
+        storageMb: gb === null ? null : Math.round(gb * 1024),
         monthlyCents: monthly,
         yearlyCents: yearly,
         active: d.active,
@@ -98,6 +103,13 @@ export default function PlataformaPlanos() {
                 </Field>
                 <Field label="Máximo de dentistas" hint="Vazio = ilimitado">
                   <Input inputMode="numeric" value={d.max} onChange={(e) => set({ max: e.target.value.replace(/\D/g, "") })} />
+                </Field>
+                <Field label="Espaço para arquivos (GB)" hint="Raio-X, fotos e PDFs da clínica. Vazio = ilimitado">
+                  <Input
+                    inputMode="decimal"
+                    value={d.storageGb}
+                    onChange={(e) => set({ storageGb: e.target.value.replace(/[^\d.,]/g, "") })}
+                  />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
                   <Field label="Mensal (R$)">

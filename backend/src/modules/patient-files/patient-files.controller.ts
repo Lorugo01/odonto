@@ -67,6 +67,13 @@ export class PatientFilesController {
     return this.files.list(user, patientProfileId);
   }
 
+  /** Espaço usado e limite da clínica (barra na aba Arquivos). */
+  @Get("storage")
+  @Roles("CLINIC_ADMIN", "DENTIST", "RECEPTION")
+  storage(@CurrentUser() user: AuthUser) {
+    return this.files.storage(user);
+  }
+
   @Get("mine")
   mine(@CurrentUser() user: AuthUser) {
     return this.files.mine(user);

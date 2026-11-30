@@ -18,6 +18,7 @@ import {
   SkeletonRows,
   useToast,
 } from "../../ui";
+import { StorageQuota, StorageUsage } from "../../billing/StorageUsage";
 
 export type FileCategory = "XRAY" | "PHOTO" | "EXAM" | "CONSENT" | "OTHER";
 
@@ -98,12 +99,19 @@ export function PatientFiles({ patientProfileId }: { patientProfileId: string })
   const [filter, setFilter] = useState<FileCategory | "">("");
   const [removing, setRemoving] = useState<PatientFileItem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [storage, setStorage] = useState<StorageQuota | null>(null);
+  const full = storage?.limitBytes != null && storage.usedBytes >= storage.limitBytes;
 
   async function load() {
     try {
       const { data } = await api.get<PatientFileItem[]>(`/files?patientProfileId=${patientProfileId}`);
       setItems(data);
       setError("");
+      // Espaço da clínica: informativo, a API é quem bloqueia o envio.
+      api
+        .get<StorageQuota>("/files/storage")
+        .then((r) => setStorage(r.data))
+        .catch(() => undefined);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Erro ao carregar arquivos");
     }
@@ -118,6 +126,10 @@ export function PatientFiles({ patientProfileId }: { patientProfileId: string })
     if (!f) return;
     if (f.size > MAX_BYTES) {
       toast.error("Arquivo maior que 15 MB");
+      return;
+    }
+    if (storage?.limitBytes != null && storage.usedBytes + f.size > storage.limitBytes) {
+      toast.error("Espaço de arquivos da clínica esgotado. Veja em Assinatura.");
       return;
     }
     setFile(f);
@@ -192,6 +204,16 @@ export function PatientFiles({ patientProfileId }: { patientProfileId: string })
           }
           icon={<Upload size={18} />}
         />
+        {storage ? (
+          <div className="mb-3">
+            <StorageUsage quota={storage} compact />
+            {full ? (
+              <p className="mt-1 text-xs text-ink-muted">
+                Para enviar mais, o administrador pode trocar de plano em Assinatura ou remover arquivos antigos.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <div
           className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-line bg-canvas/50 px-4 py-6 text-center transition-colors hover:border-primary/40"
           onClick={() => inputRef.current?.click()}

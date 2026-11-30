@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, CreditCard, ExternalLink, FlaskConical, Loader2, Receipt } from "lucide-react";
+import { HardDrive, AlertTriangle, CheckCircle2, CreditCard, ExternalLink, FlaskConical, Loader2, Receipt } from "lucide-react";
 import { api } from "../services/api";
 import { useAuthStore } from "../store/auth";
 import { Usuario } from "../types";
@@ -22,10 +22,12 @@ import {
   SkeletonRows,
   useToast,
 } from "../components/ui";
+import { StorageQuota, StorageUsage, formatBytes } from "../components/billing/StorageUsage";
 
 type Summary = {
   mode: "asaas" | "simulated" | "off";
   dentists: number;
+  storage: StorageQuota;
   plans: PlanInfo[];
   subscription: {
     status: "TRIALING" | "ACTIVE" | "PAST_DUE" | "CANCELED" | "COMPLIMENTARY";
@@ -202,11 +204,22 @@ export default function Assinatura() {
   const tooSmall = (p: PlanInfo) =>
     p.maxProfessionals != null && data.dentists > p.maxProfessionals
       ? `A clínica tem ${data.dentists} dentistas`
-      : null;
+      : p.storageMb != null && data.storage.usedBytes > p.storageMb * 1024 ** 2
+        ? `A clínica já usa ${formatBytes(data.storage.usedBytes)} em arquivos`
+        : null;
 
   return (
     <div className="flex max-w-5xl flex-col gap-4">
       <StatusCard summary={data} />
+
+      <Card>
+        <CardHeader
+          title="Espaço para arquivos"
+          subtitle="Raio-X, fotos, exames e termos enviados nas fichas dos pacientes."
+          icon={<HardDrive size={18} />}
+        />
+        <StorageUsage quota={data.storage} />
+      </Card>
 
       {data.mode === "simulated" ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning-soft/40 px-3 py-2 text-sm text-ink">

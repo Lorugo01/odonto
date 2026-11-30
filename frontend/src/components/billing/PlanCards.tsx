@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { formatCents } from "../../utils/money";
 import { Cycle, PlanInfo, dentistsLabel, yearlySavingMonths } from "../../utils/plans";
+import { storageLabel } from "./StorageUsage";
 
 /** Alternância mensal/anual usada no site e na tela de assinatura. */
 export function CycleToggle({ value, onChange }: { value: Cycle; onChange: (c: Cycle) => void }) {
@@ -74,6 +75,10 @@ export function PlanCards({
             <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-ink">
               <Check size={16} className="text-primary" />
               {dentistsLabel(p.maxProfessionals)}
+            </p>
+            <p className="mt-1 flex items-center gap-2 text-sm text-ink-muted">
+              <Check size={16} className="text-primary" />
+              {storageLabel(p.storageMb)}
             </p>
             <p className="mt-1 flex items-center gap-2 text-sm text-ink-muted">
               <Check size={16} className="text-primary" />

@@ -81,3 +81,52 @@ export async function assertDentistSlot(db: Prisma.TransactionClient, clinicId: 
     );
   }
 }
+
+/** Espaço para arquivos durante o teste grátis (antes de escolher o plano). */
+export const TRIAL_STORAGE_MB = 1024;
+const MB = 1024 * 1024;
+
+export type StorageQuota = {
+  usedBytes: number;
+  /** null = sem limite */
+  limitBytes: number | null;
+  /** De onde vem o limite: ajuste do gestor, plano ou teste grátis. */
+  source: "clinic" | "plan" | "trial" | "unlimited";
+};
+
+/**
+ * Espaço dos arquivos dos pacientes. Ordem: ajuste feito pelo gestor na
+ * clínica; plano assinado; teste grátis. Cortesia sem plano não tem limite.
+ */
+export async function storageQuota(db: Prisma.TransactionClient, clinicId: string): Promise<StorageQuota> {
+  const [clinic, used] = await Promise.all([
+    db.clinic.findUnique({
+      where: { id: clinicId },
+      select: { storageLimitMb: true, subscription: { select: { status: true, plan: { select: { storageMb: true } } } } },
+    }),
+    db.patientFile.aggregate({ where: { clinicId, deletedAt: null }, _sum: { sizeBytes: true } }),
+  ]);
+  const usedBytes = used._sum.sizeBytes ?? 0;
+  if (clinic?.storageLimitMb != null) return { usedBytes, limitBytes: clinic.storageLimitMb * MB, source: "clinic" };
+  const sub = clinic?.subscription;
+  if (sub?.plan) {
+    return sub.plan.storageMb == null
+      ? { usedBytes, limitBytes: null, source: "unlimited" }
+      : { usedBytes, limitBytes: sub.plan.storageMb * MB, source: "plan" };
+  }
+  if (sub?.status === "COMPLIMENTARY") return { usedBytes, limitBytes: null, source: "unlimited" };
+  return { usedBytes, limitBytes: TRIAL_STORAGE_MB * MB, source: "trial" };
+}
+
+/** Recusa o envio que passaria do espaço da clínica. */
+export async function assertStorageFor(db: Prisma.TransactionClient, clinicId: string, incomingBytes: number) {
+  const quota = await storageQuota(db, clinicId);
+  if (quota.limitBytes == null || quota.usedBytes + incomingBytes <= quota.limitBytes) return;
+  const fmt = (b: number) => `${(b / 1024 ** 3).toFixed(b >= 1024 ** 3 ? 1 : 2).replace(".", ",")} GB`;
+  throw new BadRequestException(
+    `Espaço de arquivos esgotado (${fmt(quota.usedBytes)} de ${fmt(quota.limitBytes)}). ` +
+      (quota.source === "trial"
+        ? "Assine um plano em Assinatura para ter mais espaço."
+        : "Troque para um plano maior em Assinatura ou remova arquivos que não precisa mais."),
+  );
+}
