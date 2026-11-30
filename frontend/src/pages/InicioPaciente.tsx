@@ -108,7 +108,7 @@ export default function InicioPaciente() {
               </span>
               <StatusBadge status={next.status} />
             </div>
-            <p className="text-sm capitalize text-ink">{dateFmt.format(new Date(next.startsAt))}</p>
+            <p className="text-sm text-ink first-letter:uppercase">{dateFmt.format(new Date(next.startsAt))}</p>
             <p className="flex items-center gap-1.5 text-sm text-ink-muted">
               <Stethoscope size={15} />
               {next.service.name} com {next.professional.name}

@@ -9,6 +9,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { can, isPatientOnly } from "../../common/utils/permissions.util";
 import { resolveTreatment } from "../treatments/treatments.util";
+import { blocksFor } from "../schedule-blocks/schedule-blocks.service";
 import { CreateAppointmentDto, PatchAppointmentDto } from "./dto/appointments.dto";
 
 /** Situações que ainda ocupam a agenda do profissional. */
@@ -34,13 +35,14 @@ const includeRelations = {
 export class AppointmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(user: AuthUser, from?: string, to?: string) {
+  async list(user: AuthUser, from?: string, to?: string, professionalId?: string) {
     const start = from ? new Date(from) : startOfDay(new Date());
     const end = to ? new Date(to) : endOfDay(new Date());
     const where: Prisma.AppointmentWhereInput = {
       clinicId: user.clinicId,
       deletedAt: null,
       startsAt: { gte: start, lte: end },
+      ...(professionalId ? { professionalId } : {}),
     };
     await this.applyScope(user, where);
     const rows = await this.prisma.appointment.findMany({
@@ -220,7 +222,8 @@ export class AppointmentsService {
     });
     const updated = await this.prisma.appointment.update({
       where: { id: existing.id },
-      data: { startsAt, endsAt },
+      // Novo horário, novo lembrete: o link antigo deixa de valer.
+      data: { startsAt, endsAt, reminderSentAt: null, confirmTokenHash: null },
       include: includeRelations,
     });
     await this.audit(user, "RESCHEDULE", updated.id);
@@ -247,7 +250,7 @@ export class AppointmentsService {
       endsAt: { gt: args.startsAt },
       ...(args.ignoreId ? { id: { not: args.ignoreId } } : {}),
     };
-    const [dentist, patient] = await Promise.all([
+    const [dentist, patient, block] = await Promise.all([
       this.prisma.appointment.findFirst({
         where: { ...base, professionalId: args.professionalId },
         select: { id: true },
@@ -256,7 +259,12 @@ export class AppointmentsService {
         where: { ...base, patientProfileId: args.patientProfileId },
         select: { id: true },
       }),
+      this.prisma.scheduleBlock.findFirst({
+        where: blocksFor(user.clinicId, args.professionalId, args.startsAt, args.endsAt),
+        select: { reason: true },
+      }),
     ]);
+    if (block) throw new BadRequestException(`Horário bloqueado na agenda: ${block.reason}`);
     if (dentist) throw new BadRequestException("Horário indisponível para o dentista");
     if (patient) throw new BadRequestException(args.patientMessage);
   }
@@ -347,6 +355,7 @@ function mapAppointment(row: {
   endsAt: Date;
   status: AppointmentStatus;
   patientNote: string | null;
+  reminderSentAt: Date | null;
   createdAt: Date;
   professional: { id: string; specialty: string | null; user: { name: string } };
   patient: { id: string; user: { name: string } };
@@ -359,6 +368,7 @@ function mapAppointment(row: {
     endsAt: row.endsAt.toISOString(),
     status: row.status,
     patientNote: row.patientNote,
+    reminderSentAt: row.reminderSentAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     professional: {
       id: row.professional.id,

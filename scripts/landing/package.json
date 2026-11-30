@@ -1,0 +1,13 @@
+{
+  "name": "meuodonto-landing-media",
+  "private": true,
+  "type": "module",
+  "description": "Prints e vídeos da landing gerados a partir do app rodando (npm run dev na raiz).",
+  "scripts": {
+    "prints": "node capture.mjs ../../frontend/public/landing",
+    "videos": "node record.mjs gravacoes && node encode.mjs gravacoes ../../frontend/public/landing/videos"
+  },
+  "devDependencies": {
+    "puppeteer-core": "23.11.1"
+  }
+}

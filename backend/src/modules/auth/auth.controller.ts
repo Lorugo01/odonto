@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
+import { AllowUnpaid } from "../billing/allow-unpaid.decorator";
 import { AuthService } from "./auth.service";
 import {
   ChangePasswordDto,
@@ -16,6 +17,7 @@ import { AuthUser, CurrentUser } from "../../common/decorators/current-user.deco
 const STRICT = { global: { ttl: 60_000, limit: 10 } };
 
 @Controller("auth")
+@AllowUnpaid()
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 

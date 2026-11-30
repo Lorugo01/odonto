@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { api } from "../../services/api";
 import { useAuthStore } from "../../store/auth";
 import {
@@ -20,18 +21,29 @@ export function BrandTheme() {
   const publicClinic = useAuthStore((s) => s.publicClinic);
   const setUser = useAuthStore((s) => s.setUser);
   const setPublicClinic = useAuthStore((s) => s.setPublicClinic);
+  const { pathname } = useLocation();
+  // Site do MeuOdonto (apresentação e cadastro): nunca com a marca de uma clínica.
+  const marketing = !user && (pathname === "/" || pathname === "/comecar");
 
   useEffect(() => {
+    if (marketing) {
+      applyBrandColor();
+      return;
+    }
     const brand = user?.clinic ?? publicClinic;
     applyBrandColor(brand?.primaryColor);
     if (brand?.slug) rememberClinicSlug(brand.slug);
     const title = user?.clinicName || brand?.name;
     if (title) document.title = title;
-  }, [user?.clinic, user?.clinicName, publicClinic]);
+  }, [user?.clinic, user?.clinicName, publicClinic, marketing]);
 
   useEffect(() => {
     if (!token) {
       const slug = resolveClinicSlug();
+      if (!slug) {
+        applyBrandColor();
+        return;
+      }
       api
         .get<ClinicPublic>(`/clinic/public/${encodeURIComponent(slug)}`)
         .then((r) => setPublicClinic(r.data))

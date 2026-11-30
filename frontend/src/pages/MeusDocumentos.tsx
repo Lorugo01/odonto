@@ -6,7 +6,14 @@ import { api } from "../services/api";
 import { safeHttpUrl } from "../utils/url";
 import { documentPrintPath } from "../utils/documents";
 import { documentTypeLabel } from "../components/paciente/documentos/document-types";
-import { Badge, Card, EmptyState, ErrorState, SkeletonRows } from "../components/ui";
+import { Badge, Card, CardHeader, EmptyState, ErrorState, SkeletonRows, useToast } from "../components/ui";
+import { openProtectedFile } from "../utils/download";
+import {
+  CATEGORY_LABEL,
+  FileThumb,
+  PatientFileItem,
+  formatSize,
+} from "../components/paciente/arquivos/PatientFiles";
 
 type Doc = {
   id: string;
@@ -42,6 +49,7 @@ export default function MeusDocumentos() {
     return (
       <div className="flex flex-col gap-3">
         <ExportMyData />
+        <MyFiles />
         <Card>
           <EmptyState
             icon={<FileText size={28} />}
@@ -56,6 +64,7 @@ export default function MeusDocumentos() {
   return (
     <div className="flex flex-col gap-3">
       <ExportMyData />
+      <MyFiles />
       {items.map((d) => {
         const href = safeHttpUrl(d.url);
         return (
@@ -120,5 +129,48 @@ function ExportMyData() {
         Baixar meus dados
       </button>
     </div>
+  );
+}
+
+/** Raio-X, fotos e termos que a clínica liberou para o paciente. */
+function MyFiles() {
+  const toast = useToast();
+  const [items, setItems] = useState<PatientFileItem[]>([]);
+  useEffect(() => {
+    api
+      .get<PatientFileItem[]>("/files/mine")
+      .then((r) => setItems(r.data))
+      .catch(() => setItems([]));
+  }, []);
+  if (items.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader title="Arquivos da clínica" subtitle="Imagens e documentos que a clínica compartilhou com você." />
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {items.map((f) => (
+          <li key={f.id}>
+            <button
+              type="button"
+              className="block w-full overflow-hidden rounded-lg border border-line text-left"
+              onClick={() =>
+                void openProtectedFile(`/files/${f.id}/content`).catch((e: unknown) =>
+                  toast.error(e instanceof Error ? e.message : "Não foi possível abrir"),
+                )
+              }
+            >
+              <div className="aspect-[4/3] bg-canvas">
+                <FileThumb file={f} />
+              </div>
+              <div className="p-2">
+                <p className="truncate text-sm font-medium text-ink">{f.title}</p>
+                <p className="text-xs text-ink-soft">
+                  {CATEGORY_LABEL[f.category]} · {formatSize(f.sizeBytes)}
+                </p>
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

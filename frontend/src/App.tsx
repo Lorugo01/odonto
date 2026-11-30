@@ -23,30 +23,44 @@ import Agendar from "./pages/Agendar";
 import MeusDocumentos from "./pages/MeusDocumentos";
 import Auditoria from "./pages/Auditoria";
 import MeusOrcamentos from "./pages/MeusOrcamentos";
+import Financeiro from "./pages/Financeiro";
+import ConfirmarConsulta from "./pages/ConfirmarConsulta";
+import Landing from "./pages/Landing";
+import Comecar from "./pages/Comecar";
+import Assinatura from "./pages/Assinatura";
+import AcessoPausado from "./pages/AcessoPausado";
+import { useAuthStore } from "./store/auth";
 import { PlatformLayout } from "./pages/plataforma/PlatformLayout";
 import PlataformaClinicas from "./pages/plataforma/PlataformaClinicas";
 import PlataformaClinica from "./pages/plataforma/PlataformaClinica";
+import PlataformaPlanos from "./pages/plataforma/PlataformaPlanos";
 
 export default function App() {
   return (
     <>
       <BrandTheme />
       <Routes>
+      {/* Site público: apresentação, planos e cadastro com teste grátis */}
+      <Route path="/" element={<Home />} />
+      <Route path="/comecar" element={<Comecar />} />
       <Route path="/login" element={<Login />} />
       <Route path="/cadastro" element={<Cadastro />} />
       <Route path="/esqueci-senha" element={<EsqueciSenha />} />
       <Route path="/privacidade" element={<Privacidade />} />
       <Route path="/redefinir-senha" element={<RedefinirSenha />} />
+      {/* Link do lembrete: o paciente confirma sem precisar entrar */}
+      <Route path="/confirmar" element={<ConfirmarConsulta />} />
       <Route element={<ProtectedRoute />}>
         {/* Fora do AppLayout: a folha de impressão não leva menu nem cabeçalho */}
         <Route path="/documentos/:id/imprimir" element={<DocumentoImpressao />} />
+        <Route path="/acesso-pausado" element={<AcessoPausado />} />
         {/* Administração geral do SaaS: layout próprio, fora da clínica */}
         <Route element={<PlatformLayout />}>
           <Route path="/plataforma" element={<PlataformaClinicas />} />
           <Route path="/plataforma/clinicas/:id" element={<PlataformaClinica />} />
+          <Route path="/plataforma/planos" element={<PlataformaPlanos />} />
         </Route>
         <Route element={<AppLayout />}>
-          <Route path="/" element={<DefaultRedirect />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/agenda" element={<Agenda />} />
           <Route path="/pacientes" element={<Pacientes />} />
@@ -58,6 +72,10 @@ export default function App() {
             <Route path="/equipe" element={<Equipe />} />
             <Route path="/configuracoes" element={<Configuracoes />} />
             <Route path="/auditoria" element={<Auditoria />} />
+            <Route path="/assinatura" element={<Assinatura />} />
+          </Route>
+          <Route element={<RoleRoute allow={["CLINIC_ADMIN", "RECEPTION"]} />}>
+            <Route path="/financeiro" element={<Financeiro />} />
           </Route>
           <Route element={<RoleRoute allow={["CLINIC_ADMIN", "DENTIST"]} />}>
             <Route path="/tratamentos" element={<Tratamentos />} />
@@ -75,4 +93,10 @@ export default function App() {
     </Routes>
     </>
   );
+}
+
+/** Visitante vê o site; quem já está logado vai direto para a sua tela inicial. */
+function Home() {
+  const user = useAuthStore((s) => s.user);
+  return user ? <DefaultRedirect /> : <Landing />;
 }

@@ -24,7 +24,11 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: production
+      # Fuso da clínica: datas de caixa, vencimentos e horários da agenda
+      TZ: ${TZ:-America/Sao_Paulo}
       PORT: 3000
+      # Raio-X, fotos e termos enviados nas fichas
+      UPLOAD_DIR: /app/uploads
       TRUST_PROXY: 1
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
       JWT_SECRET: ${JWT_SECRET}
@@ -37,6 +41,12 @@ services:
       SMTP_USER: ${SMTP_USER}
       SMTP_PASS: ${SMTP_PASS}
       MAIL_FROM: ${MAIL_FROM}
+      # Assinaturas das clínicas (Asaas)
+      ASAAS_API_KEY: ${ASAAS_API_KEY}
+      ASAAS_API_URL: ${ASAAS_API_URL:-https://api.asaas.com/v3}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN}
+    volumes:
+      - uploads:/app/uploads
 
   web:
     build: ./frontend
@@ -52,8 +62,8 @@ services:
       - caddy_data:/data
       - caddy_config:/config
 
-  # Cópia do banco todo dia às 03h (horário do servidor), mantendo as 14 mais
-  # recentes. Copie a pasta ./backups para fora do servidor regularmente.
+  # Cópia do banco e dos arquivos dos pacientes todo dia às 03h, mantendo as
+  # 14 mais recentes. Copie a pasta ./backups para fora do servidor regularmente.
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
@@ -62,8 +72,10 @@ services:
         condition: service_healthy
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-America/Sao_Paulo}
     volumes:
       - ./backups:/backups
+      - uploads:/uploads:ro
     entrypoint:
       - sh
       - -c
@@ -71,7 +83,9 @@ services:
         while true; do
           if [ "$$(date +%H%M)" = "0300" ]; then
             pg_dump -h db -U ${POSTGRES_USER} -d ${POSTGRES_DB} -Fc -f /backups/odonto-$$(date +%F).dump
+            tar -czf /backups/arquivos-$$(date +%F).tar.gz -C /uploads .
             find /backups -name '*.dump' -mtime +14 -delete
+            find /backups -name '*.tar.gz' -mtime +14 -delete
             sleep 60
           fi
           sleep 30
@@ -79,5 +93,6 @@ services:
 
 volumes:
   pgdata:
+  uploads:
   caddy_data:
   caddy_config:

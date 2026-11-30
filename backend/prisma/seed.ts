@@ -34,6 +34,14 @@ async function main() {
     },
   });
 
+  // Clínica de demonstração: liberada sem cobrança. Para testar o fluxo de
+  // assinatura, cadastre uma clínica nova em /comecar.
+  await prisma.subscription.upsert({
+    where: { clinicId: clinic.id },
+    update: {},
+    create: { clinicId: clinic.id, status: "COMPLIMENTARY" },
+  });
+
   const admin = await prisma.user.upsert({
     where: { email: "admin@sorriso.com" },
     update: {},

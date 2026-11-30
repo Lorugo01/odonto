@@ -18,6 +18,11 @@ import { TeamModule } from "./modules/team/team.module";
 import { ClinicModule } from "./modules/clinic/clinic.module";
 import { PlatformModule } from "./modules/platform/platform.module";
 import { AuditModule } from "./modules/audit/audit.module";
+import { FinanceModule } from "./modules/finance/finance.module";
+import { ScheduleBlocksModule } from "./modules/schedule-blocks/schedule-blocks.module";
+import { RemindersModule } from "./modules/reminders/reminders.module";
+import { PatientFilesModule } from "./modules/patient-files/patient-files.module";
+import { BillingModule } from "./modules/billing/billing.module";
 import { HealthController } from "./common/health.controller";
 import { validateEnv } from "./config/env.validation";
 
@@ -41,6 +46,11 @@ import { validateEnv } from "./config/env.validation";
     ClinicModule,
     PlatformModule,
     AuditModule,
+    FinanceModule,
+    ScheduleBlocksModule,
+    RemindersModule,
+    PatientFilesModule,
+    BillingModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

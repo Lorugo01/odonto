@@ -69,6 +69,15 @@ api.interceptors.response.use(
       goToLogin();
     }
 
+    // Teste vencido / assinatura em atraso: leva para a tela certa.
+    const data = error.response?.data as { code?: string } | undefined;
+    if (error.response?.status === 402 && data?.code === "BILLING_REQUIRED") {
+      const user = useAuthStore.getState().user;
+      const target = user?.roles?.includes("CLINIC_ADMIN") ? "/assinatura" : "/acesso-pausado";
+      if (user?.billing) useAuthStore.getState().setUser({ ...user, billing: { ...user.billing, blocked: true } });
+      if (window.location.pathname !== target) window.location.assign(target);
+    }
+
     const message = error.response?.data?.message ?? error.message ?? "Erro inesperado";
     error.message = Array.isArray(message) ? message.join(" ") : message;
     return Promise.reject(error);

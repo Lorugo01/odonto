@@ -7,6 +7,7 @@ import { Usuario, homePath } from "../types";
 import { btn } from "../utils/buttonStyles";
 import { ErrorState, Field, Input } from "../components/ui";
 import { ClinicMark } from "../components/brand/ClinicMark";
+import { Logo } from "../components/brand/Logo";
 import { rememberClinicSlug } from "../utils/brand";
 
 export default function Login() {
@@ -39,17 +40,41 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
+    <div className={`grid min-h-screen ${publicClinic ? "" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"}`}>
+      {/* Painel da marca (telas grandes) */}
+      {/* Com link de uma clínica (?clinica=), a tela fica só com a marca dela. */}
+      <aside className={`relative hidden overflow-hidden bg-gradient-to-br from-primary via-primary-hover to-slate-900 p-12 text-white lg:flex-col lg:justify-between ${publicClinic ? "" : "lg:flex"}`}>
+        <div className="dot-grid absolute inset-0 opacity-20" />
+        <Link to="/" className="relative">
+          <Logo dark size={34} />
+        </Link>
+        <div className="relative">
+          <h2 className="max-w-md text-4xl font-extrabold leading-tight tracking-tight">
+            Agenda, ficha e financeiro da clínica em um só lugar.
+          </h2>
+          <p className="mt-4 max-w-md text-white/75">
+            Confirme consultas pelo WhatsApp, monte orçamentos a partir do odontograma e feche o caixa do dia sem planilha.
+          </p>
+          <img
+            src="/landing/agenda-dia.webp"
+            alt=""
+            className="mt-10 w-[115%] max-w-none rounded-2xl border border-white/15 shadow-pop"
+          />
+        </div>
+        <p className="relative text-xs text-white/60">© {new Date().getFullYear()} MeuOdonto</p>
+      </aside>
+
+      <div className="app-canvas flex items-center justify-center p-4 sm:p-8">
       <div className="w-full max-w-md">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <ClinicMark name={clinicName} logoUrl={publicClinic?.logoUrl} size={48} />
-          <h1 className="text-2xl font-bold text-ink">{clinicName}</h1>
+        <div className="mb-6 flex flex-col items-center gap-2 text-center">
+          <ClinicMark name={clinicName} logoUrl={publicClinic?.logoUrl} size={52} />
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">{clinicName}</h1>
           <p className="text-sm text-ink-muted">Acesse com suas credenciais</p>
         </div>
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-6 shadow-card sm:p-8"
+          className="flex flex-col gap-4 rounded-2xl border border-line/80 bg-surface p-6 shadow-lift sm:p-8"
         >
           <Field label="E-mail">
             <div className="relative">
@@ -113,10 +138,14 @@ export default function Login() {
           >
             Sou paciente — criar conta
           </Link>
+          <Link to="/comecar" className="text-center text-sm text-ink-muted hover:text-ink">
+            Tem uma clínica? <span className="font-medium text-primary">Teste o MeuOdonto grátis</span>
+          </Link>
           <Link to="/privacidade" className="text-center text-xs text-ink-soft hover:text-ink-muted">
             Política de privacidade
           </Link>
         </form>
+      </div>
       </div>
     </div>
   );

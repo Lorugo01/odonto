@@ -12,7 +12,7 @@ export function Card({
 }) {
   return (
     <div
-      className={`rounded-xl border border-line bg-surface shadow-card ${padded ? "p-4 sm:p-5" : ""} ${className}`}
+      className={`rounded-2xl border border-line/80 bg-surface shadow-card ${padded ? "p-4 sm:p-5" : ""} ${className}`}
     >
       {children}
     </div>
@@ -34,11 +34,15 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={`mb-3 flex flex-wrap items-start justify-between gap-3 ${className}`}>
-      <div className="flex min-w-0 items-start gap-2.5">
-        {icon ? <span className="mt-0.5 text-primary">{icon}</span> : null}
+    <div className={`mb-4 flex flex-wrap items-start justify-between gap-3 ${className}`}>
+      <div className="flex min-w-0 items-center gap-3">
+        {icon ? (
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
+            {icon}
+          </span>
+        ) : null}
         <div className="min-w-0">
-          <h2 className="truncate font-semibold text-ink">{title}</h2>
+          <h2 className="truncate text-[15px] font-bold text-ink">{title}</h2>
           {subtitle ? <p className="mt-0.5 text-xs text-ink-muted">{subtitle}</p> : null}
         </div>
       </div>
@@ -62,21 +66,21 @@ export function StatCard({
   tone?: "primary" | "warning" | "success";
 }) {
   const tones = {
-    primary: "bg-primary-soft text-primary",
-    warning: "bg-warning-soft text-warning",
-    success: "bg-success-soft text-success",
+    primary: "bg-gradient-to-br from-primary-soft to-primary-soft/40 text-primary ring-1 ring-primary/10",
+    warning: "bg-gradient-to-br from-warning-soft to-warning-soft/40 text-warning ring-1 ring-warning/10",
+    success: "bg-gradient-to-br from-success-soft to-success-soft/40 text-success ring-1 ring-success/10",
   };
   return (
-    <Card className="flex items-center gap-4">
+    <Card className="relative flex items-center gap-4 overflow-hidden transition-shadow hover:shadow-lift">
       {icon ? (
-        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg ${tones[tone]}`}>
+        <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${tones[tone]}`}>
           {icon}
         </span>
       ) : null}
       <div className="min-w-0">
-        <div className="text-xs font-medium uppercase tracking-wide text-ink-muted">{label}</div>
-        <div className="text-2xl font-bold leading-tight text-ink">{value}</div>
-        {hint ? <div className="text-xs text-ink-soft">{hint}</div> : null}
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">{label}</div>
+        <div className="text-2xl font-extrabold leading-tight tracking-tight text-ink tabular-nums">{value}</div>
+        {hint ? <div className="truncate text-xs text-ink-soft">{hint}</div> : null}
       </div>
     </Card>
   );

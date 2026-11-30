@@ -1,5 +1,5 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
-import { Building2, FileText, ImagePlus, Loader2, Palette, Save } from "lucide-react";
+import { BellRing, Building2, FileText, ImagePlus, Loader2, Palette, Save } from "lucide-react";
 import { api } from "../services/api";
 import { useAuthStore } from "../store/auth";
 import { btn } from "../utils/buttonStyles";
@@ -166,6 +166,8 @@ export default function Configuracoes() {
       </div>
 
       {error ? <ErrorState message={error} /> : null}
+
+      <ReminderSettings />
 
       {tab === "visual" ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -363,5 +365,49 @@ export default function Configuracoes() {
         </div>
       ) : null}
     </form>
+  );
+}
+
+/** Liga/desliga o lembrete automático por e-mail (salva na hora, fora do formulário). */
+function ReminderSettings() {
+  const toast = useToast();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    api
+      .get<{ enabled: boolean }>("/clinic/reminders")
+      .then((r) => setEnabled(r.data.enabled))
+      .catch(() => setEnabled(null));
+  }, []);
+  if (enabled === null) return null;
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-start gap-2.5">
+        <BellRing size={18} className="mt-0.5 text-primary" />
+        <div>
+          <p className="font-semibold text-ink">Lembrete de consulta por e-mail</p>
+          <p className="text-xs text-ink-muted">
+            Um dia antes, o paciente recebe um e-mail com link para confirmar ou desmarcar.
+          </p>
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-sm font-medium text-ink">
+        <input
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => {
+            const next = e.target.checked;
+            setEnabled(next);
+            api
+              .patch("/clinic/reminders", { enabled: next })
+              .then(() => toast.success(next ? "Lembretes ligados." : "Lembretes desligados."))
+              .catch((err: unknown) => {
+                setEnabled(!next);
+                toast.error(err instanceof Error ? err.message : "Não foi possível salvar");
+              });
+          }}
+        />
+        {enabled ? "Ligado" : "Desligado"}
+      </label>
+    </Card>
   );
 }

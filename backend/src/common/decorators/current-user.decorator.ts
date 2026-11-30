@@ -12,6 +12,8 @@ export type AuthUser = {
   clinicId: string;
   clinicName: string;
   isPlatformAdmin: boolean;
+  /** Teste vencido ou assinatura em atraso: a API só libera as rotas de assinatura. */
+  billingBlocked?: boolean;
 };
 
 export const CurrentUser = createParamDecorator((_data: unknown, ctx: ExecutionContext) => {

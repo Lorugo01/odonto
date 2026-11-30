@@ -6,6 +6,7 @@ import { isPatientOnly } from "../../common/utils/permissions.util";
 import { PrismaService } from "../../prisma/prisma.service";
 import { resolveTreatment } from "../treatments/treatments.util";
 import { mergeWeekHours } from "../../common/utils/hours.util";
+import { blocksFor } from "../schedule-blocks/schedule-blocks.service";
 
 /** Situações que ainda ocupam a agenda (pedido, marcado ou confirmado). */
 const BLOCKING_STATUSES: AppointmentStatus[] = ["REQUESTED", "SCHEDULED", "CONFIRMED"];
@@ -106,16 +107,24 @@ export class AvailabilityController {
     const close = new Date(day);
     close.setHours(Math.floor(dayHours.endMin / 60), dayHours.endMin % 60, 0, 0);
 
-    const dentistBusy = await this.prisma.appointment.findMany({
-      where: {
-        clinicId: user.clinicId,
-        professionalId,
-        deletedAt: null,
-        status: { in: BLOCKING_STATUSES },
-        startsAt: { gte: open, lt: close },
-      },
-      select: { startsAt: true, endsAt: true },
-    });
+    const [dentistBusy, blocks] = await Promise.all([
+      this.prisma.appointment.findMany({
+        where: {
+          clinicId: user.clinicId,
+          professionalId,
+          deletedAt: null,
+          status: { in: BLOCKING_STATUSES },
+          startsAt: { lt: close },
+          endsAt: { gt: open },
+        },
+        select: { startsAt: true, endsAt: true },
+      }),
+      // Folga, almoço, feriado: bloqueios do dentista e da clínica toda.
+      this.prisma.scheduleBlock.findMany({
+        where: blocksFor(user.clinicId, professionalId, open, close),
+        select: { startsAt: true, endsAt: true, reason: true },
+      }),
+    ]);
 
     let mine: Array<{ startsAt: Date; endsAt: Date; serviceName: string; professionalName: string }> =
       await loadMine(open, close);
@@ -132,7 +141,7 @@ export class AvailabilityController {
 
       let status: SlotStatus = "free";
       if (mine.some(overlaps)) status = "mine";
-      else if (dentistBusy.some(overlaps)) status = "busy";
+      else if (dentistBusy.some(overlaps) || blocks.some(overlaps)) status = "busy";
       // Horário já passou: trata como ocupado para não reabrir o clique.
       if (status === "free" && startsAt.getTime() <= now) status = "busy";
 
@@ -147,6 +156,14 @@ export class AvailabilityController {
       open: true,
       slots,
       yourDay: mapYours(mine),
+      // O motivo só aparece para a equipe; o paciente vê apenas "ocupado".
+      blocks: isPatientOnly(user)
+        ? []
+        : blocks.map((b) => ({
+            startsAt: b.startsAt.toISOString(),
+            endsAt: b.endsAt.toISOString(),
+            reason: b.reason,
+          })),
     };
   }
 }

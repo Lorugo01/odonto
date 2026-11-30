@@ -9,7 +9,38 @@ import { randomBytes } from "crypto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { AuthService } from "../auth/auth.service";
-import { AddAdminDto, CreateClinicDto, UpdateClinicDto } from "./dto/platform.dto";
+import { AddAdminDto, BillingActionDto, CreateClinicDto, UpdatePlanDto, UpdateClinicDto } from "./dto/platform.dto";
+import { TRIAL_DAYS, hasAccess } from "../billing/billing.rules";
+import { localDateKey } from "../../common/utils/date.util";
+
+type SubRow = {
+  status: string;
+  cycle: string;
+  trialEndsAt: Date | null;
+  currentPeriodEnd: Date | null;
+  plan: { name: string; monthlyCents: number; yearlyCents: number } | null;
+} | null;
+
+/** Resumo da assinatura para as telas da plataforma. */
+function billingOf(sub: SubRow) {
+  if (!sub) return { status: null, planName: null, cycle: null, trialEndsAt: null, currentPeriodEnd: null, hasAccess: true, monthlyValueCents: 0 };
+  const paying = sub.status === "ACTIVE" || sub.status === "PAST_DUE";
+  return {
+    status: sub.status,
+    planName: sub.plan?.name ?? null,
+    cycle: sub.cycle,
+    trialEndsAt: sub.trialEndsAt?.toISOString() ?? null,
+    currentPeriodEnd: sub.currentPeriodEnd?.toISOString() ?? null,
+    hasAccess: hasAccess(sub as Parameters<typeof hasAccess>[0]),
+    // Receita mensal recorrente: anual entra dividido por 12.
+    monthlyValueCents:
+      paying && sub.plan
+        ? sub.cycle === "YEARLY"
+          ? Math.round(sub.plan.yearlyCents / 12)
+          : sub.plan.monthlyCents
+        : 0,
+  };
+}
 
 const DAY = 86_400_000;
 
@@ -26,7 +57,10 @@ export class PlatformService {
 
   async listClinics() {
     const since = new Date(Date.now() - 30 * DAY);
-    const clinics = await this.prisma.clinic.findMany({ orderBy: { createdAt: "desc" } });
+    const clinics = await this.prisma.clinic.findMany({
+      orderBy: { createdAt: "desc" },
+      include: { subscription: { include: { plan: true } } },
+    });
     const ids = clinics.map((c) => c.id);
     const [patients, staff, appts, lastActivity] = await Promise.all([
       this.prisma.clinicPatient.groupBy({
@@ -63,12 +97,21 @@ export class PlatformService {
       appointments30d: count(appts, c.id),
       lastActivityAt:
         lastActivity.find((r) => r.clinicId === c.id)?._max.createdAt?.toISOString() ?? null,
+      billing: billingOf(c.subscription),
     }));
   }
 
   async getClinic(id: string) {
-    const clinic = await this.prisma.clinic.findUnique({ where: { id } });
+    const clinic = await this.prisma.clinic.findUnique({
+      where: { id },
+      include: { subscription: { include: { plan: true } } },
+    });
     if (!clinic) throw new NotFoundException("Clínica não encontrada");
+    const payments = await this.prisma.billingPayment.findMany({
+      where: { clinicId: id },
+      orderBy: { dueDate: "desc" },
+      take: 12,
+    });
     const since = new Date(Date.now() - 30 * DAY);
     const [team, patients, appts30d, plans, documents, recent] = await Promise.all([
       this.prisma.userClinicRole.findMany({
@@ -113,6 +156,20 @@ export class PlatformService {
       email: clinic.email,
       createdAt: clinic.createdAt.toISOString(),
       usage: { patients, appointments30d: appts30d, treatmentPlans: plans, documents },
+      billing: {
+        ...billingOf(clinic.subscription),
+        billingDocument: clinic.subscription?.billingDocument ?? null,
+        billingEmail: clinic.subscription?.billingEmail ?? null,
+        asaasSubscriptionId: clinic.subscription?.asaasSubscriptionId ?? null,
+        payments: payments.map((p) => ({
+          id: p.id,
+          valueCents: p.valueCents,
+          status: p.status,
+          dueDate: localDateKey(p.dueDate),
+          paidAt: p.paidAt?.toISOString() ?? null,
+          invoiceUrl: p.invoiceUrl,
+        })),
+      },
       team: [...people.values()],
       recentActivity: recent.map((a) => ({
         action: a.action,
@@ -137,6 +194,8 @@ export class PlatformService {
         cnpj: dto.cnpj?.trim() || null,
         phone: dto.phone?.trim() || null,
         email: dto.email?.trim().toLowerCase() || null,
+        // Cliente cadastrado pela plataforma também começa no teste grátis.
+        subscription: { create: { status: "TRIALING", trialEndsAt: new Date(Date.now() + TRIAL_DAYS * DAY) } },
       },
     });
     const invite = await this.attachAdmin(clinic.id, clinic.name, { name: dto.adminName, email: dto.adminEmail });
@@ -172,6 +231,73 @@ export class PlatformService {
       await this.audit(actor, id, "UPDATE", "Clinic", id);
     }
     return this.getClinic(id);
+  }
+
+  /** Ajustes manuais da assinatura: estender teste, liberar sem cobrança. */
+  async billingAction(actor: AuthUser, clinicId: string, dto: BillingActionDto) {
+    const clinic = await this.prisma.clinic.findUnique({ where: { id: clinicId }, include: { subscription: true } });
+    if (!clinic) throw new NotFoundException("Clínica não encontrada");
+    const sub =
+      clinic.subscription ??
+      (await this.prisma.subscription.create({ data: { clinicId, status: "TRIALING", trialEndsAt: new Date() } }));
+    if (dto.action === "extend_trial") {
+      if (sub.asaasSubscriptionId && sub.status !== "TRIALING") {
+        throw new BadRequestException("Clínica já é assinante: o teste não se aplica");
+      }
+      const base = sub.trialEndsAt && sub.trialEndsAt > new Date() ? sub.trialEndsAt : new Date();
+      await this.prisma.subscription.update({
+        where: { id: sub.id },
+        data: { status: "TRIALING", trialEndsAt: new Date(base.getTime() + (dto.days ?? 7) * DAY) },
+      });
+    } else if (dto.action === "complimentary") {
+      await this.prisma.subscription.update({ where: { id: sub.id }, data: { status: "COMPLIMENTARY" } });
+    } else {
+      // Fim da cortesia: volta a valer o que já foi pago, ou um teste curto para assinar.
+      await this.prisma.subscription.update({
+        where: { id: sub.id },
+        data: sub.currentPeriodEnd
+          ? { status: "ACTIVE" }
+          : { status: "TRIALING", trialEndsAt: new Date(Date.now() + 3 * DAY) },
+      });
+    }
+    await this.audit(actor, clinicId, `BILLING_${dto.action.toUpperCase()}`, "Subscription", sub.id);
+    return this.getClinic(clinicId);
+  }
+
+  async listPlans() {
+    const rows = await this.prisma.plan.findMany({
+      orderBy: { sortOrder: "asc" },
+      include: { _count: { select: { subscriptions: { where: { status: { in: ["ACTIVE", "PAST_DUE"] } } } } } },
+    });
+    return rows.map((p) => ({
+      code: p.code,
+      name: p.name,
+      description: p.description,
+      maxProfessionals: p.maxProfessionals,
+      monthlyCents: p.monthlyCents,
+      yearlyCents: p.yearlyCents,
+      active: p.active,
+      subscribers: p._count.subscriptions,
+    }));
+  }
+
+  /** Preço novo vale para quem assinar a partir de agora. */
+  async updatePlan(actor: AuthUser, code: string, dto: UpdatePlanDto) {
+    const plan = await this.prisma.plan.findUnique({ where: { code } });
+    if (!plan) throw new NotFoundException("Plano não encontrado");
+    await this.prisma.plan.update({
+      where: { code },
+      data: {
+        name: dto.name?.trim() || undefined,
+        description: dto.description === undefined ? undefined : dto.description.trim() || null,
+        maxProfessionals: dto.maxProfessionals === undefined ? undefined : dto.maxProfessionals,
+        monthlyCents: dto.monthlyCents,
+        yearlyCents: dto.yearlyCents,
+        active: dto.active,
+      },
+    });
+    await this.audit(actor, null, "UPDATE", "Plan", plan.id);
+    return this.listPlans();
   }
 
   async addAdmin(actor: AuthUser, clinicId: string, dto: AddAdminDto) {
@@ -246,7 +372,7 @@ export class PlatformService {
     }
   }
 
-  private audit(actor: AuthUser, clinicId: string, action: string, entity: string, entityId: string | null) {
+  private audit(actor: AuthUser, clinicId: string | null, action: string, entity: string, entityId: string | null) {
     return this.prisma.auditLog.create({
       data: { clinicId, userId: actor.userId, action, entity, entityId },
     });

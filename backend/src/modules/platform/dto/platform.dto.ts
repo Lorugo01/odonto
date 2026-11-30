@@ -1,5 +1,19 @@
 import { ClinicStatus } from "@prisma/client";
-import { IsEmail, IsEnum, IsOptional, IsString, Matches, MaxLength, MinLength } from "class-validator";
+import {
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateIf,
+} from "class-validator";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SLUG_MSG = "Endereço só com letras minúsculas, números e hífen (ex.: clinica-sorriso)";
@@ -48,4 +62,21 @@ export class AddAdminDto {
 
   @IsEmail({}, { message: "E-mail inválido" })
   email!: string;
+}
+
+export class BillingActionDto {
+  @IsIn(["extend_trial", "complimentary", "end_complimentary"])
+  action!: "extend_trial" | "complimentary" | "end_complimentary";
+
+  @IsOptional() @IsInt() @Min(1) @Max(90) days?: number;
+}
+
+export class UpdatePlanDto {
+  @IsOptional() @IsString() @MinLength(2) @MaxLength(40) name?: string;
+  @IsOptional() @IsString() @MaxLength(160) description?: string;
+  /** null = ilimitado */
+  @IsOptional() @ValidateIf((_o, v) => v !== null) @IsInt() @Min(1) @Max(500) maxProfessionals?: number | null;
+  @IsOptional() @IsInt() @Min(0) @Max(10_000_000) monthlyCents?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(100_000_000) yearlyCents?: number;
+  @IsOptional() @IsBoolean() active?: boolean;
 }

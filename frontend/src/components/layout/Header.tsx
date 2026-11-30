@@ -29,7 +29,7 @@ export function Header({
 
   return (
     <>
-    <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-surface/95 px-3 py-3 backdrop-blur sm:px-6 sm:py-4">
+    <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line/70 bg-surface/80 px-3 py-3 backdrop-blur-md sm:px-6 sm:py-4 lg:px-8">
       <div className="flex min-w-0 items-center gap-2">
         <button
           type="button"
@@ -40,7 +40,7 @@ export function Header({
           <Menu size={18} />
         </button>
         <div className="min-w-0">
-          <h1 className="truncate text-lg font-bold text-ink sm:text-xl">{title}</h1>
+          <h1 className="truncate text-lg font-extrabold tracking-tight text-ink sm:text-2xl">{title}</h1>
           {subtitle ? (
             <p className="truncate text-xs text-ink-muted sm:text-sm">{subtitle}</p>
           ) : null}
@@ -56,12 +56,12 @@ export function Header({
             {roles.length > 0 ? ` · ${roles.map((r) => roleLabel[r] ?? r).join(" + ")}` : ""}
           </div>
         </div>
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-bold text-primary">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-primary to-primary-hover text-sm font-bold text-white shadow-brand ring-2 ring-surface">
           {initials || "?"}
         </span>
         <button
           type="button"
-          className="rounded-lg border border-line p-2 text-ink-muted transition-colors hover:bg-canvas hover:text-ink"
+          className="rounded-xl border border-line bg-surface p-2.5 text-ink-muted transition-colors hover:bg-canvas hover:text-ink"
           onClick={() => setPasswordOpen(true)}
           aria-label="Trocar senha"
           title="Trocar senha"
@@ -70,7 +70,7 @@ export function Header({
         </button>
         <button
           type="button"
-          className="rounded-lg border border-line p-2 text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger"
+          className="rounded-xl border border-line bg-surface p-2.5 text-ink-muted transition-colors hover:border-danger/30 hover:bg-danger-soft hover:text-danger"
           onClick={logout}
           aria-label="Sair"
           title="Sair"

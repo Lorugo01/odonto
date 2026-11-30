@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarPlus, CalendarClock, Loader2 } from "lucide-react";
 import { api } from "../../services/api";
 import { Appointment } from "../../types";
@@ -15,7 +15,7 @@ type Slot = { startsAt: string; endsAt: string; status: "free" | "busy" | "mine"
 const hourFmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 export type AppointmentDialogMode =
-  | { kind: "new"; date?: string }
+  | { kind: "new"; date?: string; professionalId?: string; time?: string }
   | { kind: "reschedule"; appointment: Appointment };
 
 /**
@@ -49,6 +49,9 @@ export function AppointmentDialog({
   const [picked, setPicked] = useState("");
   const [manualTime, setManualTime] = useState("");
   const [saving, setSaving] = useState(false);
+  const [dayBlocks, setDayBlocks] = useState<Array<{ startsAt: string; endsAt: string; reason: string }>>([]);
+  /** Horário clicado na grade: vira o slot escolhido assim que os horários carregam. */
+  const wantedTime = useRef<string | null>(null);
 
   // Reinicia o formulário a cada abertura.
   useEffect(() => {
@@ -67,11 +70,15 @@ export function AppointmentDialog({
     setPatientId("");
     setServiceId("");
     setDate(mode.date ?? toLocalISODate(new Date()));
+    wantedTime.current = mode.time ?? null;
+    if (mode.professionalId) setProfessionalId(mode.professionalId);
     Promise.all([
       api.get<PatientOption[]>("/patients?status=ACTIVE").then((r) => setPatients(r.data)),
       api.get<Pro[]>("/catalog/professionals").then((r) => {
         setPros(r.data);
-        setProfessionalId((current) => current || r.data[0]?.id || "");
+        setProfessionalId((current) =>
+          mode.professionalId ?? (r.data.some((p) => p.id === current) ? current : r.data[0]?.id || ""),
+        );
       }),
     ]).catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Erro ao carregar dados"));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,12 +103,22 @@ export function AppointmentDialog({
     setLoadingSlots(true);
     setPicked("");
     api
-      .get<{ open?: boolean; slots: Slot[] }>(
+      .get<{ open?: boolean; slots: Slot[]; blocks?: Array<{ startsAt: string; endsAt: string; reason: string }> }>(
         `/availability?professionalId=${professionalId}&serviceId=${serviceId}&date=${date}`,
       )
       .then((r) => {
         setSlots(r.data.slots);
         setDayOpen(r.data.open !== false);
+        setDayBlocks(r.data.blocks ?? []);
+        const wanted = wantedTime.current;
+        if (wanted) {
+          wantedTime.current = null;
+          const match = r.data.slots.find(
+            (s) => s.status === "free" && hourFmt.format(new Date(s.startsAt)) === wanted,
+          );
+          if (match) setPicked(match.startsAt);
+          else setManualTime(wanted);
+        }
       })
       .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Erro ao buscar horários"))
       .finally(() => setLoadingSlots(false));
@@ -258,6 +275,16 @@ export function AppointmentDialog({
             </div>
           )}
         </div>
+
+        {dayBlocks.length > 0 ? (
+          <ul className="flex flex-col gap-1 text-xs text-ink-muted">
+            {dayBlocks.map((b) => (
+              <li key={b.startsAt} className="rounded-md bg-canvas px-2 py-1">
+                Bloqueado {hourFmt.format(new Date(b.startsAt))}–{hourFmt.format(new Date(b.endsAt))}: {b.reason}
+              </li>
+            ))}
+          </ul>
+        ) : null}
 
         <Field label="Encaixe (horário manual, opcional)" className="w-48">
           <Input type="time" value={manualTime} onChange={(e) => setManualTime(e.target.value)} />

@@ -24,6 +24,12 @@ export function validateEnv(raw: Record<string, unknown>): Record<string, unknow
     if (!env.APP_URL) errors.push("APP_URL (endereço público do front) é obrigatória em produção");
     if (!env.CORS_ORIGINS) errors.push("CORS_ORIGINS é obrigatória em produção");
     if (!env.SMTP_HOST) errors.push("SMTP_HOST é obrigatória em produção (envio de e-mails)");
+    if (env.ASAAS_API_KEY && !env.ASAAS_WEBHOOK_TOKEN) {
+      errors.push("ASAAS_WEBHOOK_TOKEN é obrigatória junto com ASAAS_API_KEY (confirma os pagamentos)");
+    }
+    if (!env.ASAAS_API_KEY) {
+      console.warn("[config] ASAAS_API_KEY ausente: as clínicas não conseguirão assinar.");
+    }
   } else if (!secret) {
     env.JWT_SECRET = DEV_JWT_SECRET;
     console.warn("[config] JWT_SECRET ausente: usando segredo de desenvolvimento.");

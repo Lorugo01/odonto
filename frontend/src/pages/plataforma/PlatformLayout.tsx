@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
-import { Building2, KeyRound, LayoutGrid, LogOut, ShieldCheck } from "lucide-react";
+import { Building2, Tags, KeyRound, LayoutGrid, LogOut, ShieldCheck } from "lucide-react";
 import { useAuthStore } from "../../store/auth";
 import { signOut } from "../../services/api";
 
@@ -46,6 +46,17 @@ export function PlatformLayout() {
             >
               <Building2 size={15} />
               Clínicas
+            </NavLink>
+            <NavLink
+              to="/plataforma/planos"
+              className={({ isActive }) =>
+                `inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
+                  isActive ? "bg-ink text-white" : "text-ink-muted hover:bg-canvas hover:text-ink"
+                }`
+              }
+            >
+              <Tags size={15} />
+              Planos
             </NavLink>
             {user.roles.some((r) => r !== "PATIENT") ? (
               <Link

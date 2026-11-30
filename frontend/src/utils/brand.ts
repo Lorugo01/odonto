@@ -87,5 +87,6 @@ export function resolveClinicSlug() {
   if (stored) return stored;
   const env = (import.meta.env.VITE_CLINIC_SLUG ?? "").trim().toLowerCase();
   if (env) return env;
-  return "sorriso";
+  // Sem clínica definida: telas públicas usam a marca MeuOdonto.
+  return "";
 }

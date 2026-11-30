@@ -10,6 +10,11 @@ export const ENTITY_LABEL: Record<string, string> = {
   ClinicBranding: "Aparência",
   TeamMember: "Equipe",
   ProfessionalService: "Tratamentos do dentista",
+  Receivable: "Financeiro",
+  ScheduleBlock: "Bloqueio de agenda",
+  PatientFile: "Arquivo do paciente",
+  Subscription: "Assinatura",
+  Plan: "Plano",
 };
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -51,4 +56,18 @@ export const ACTION_LABEL: Record<string, string> = {
   ADD_ADMIN: "Adicionou administrador",
   REMOVE_ADMIN: "Removeu administrador",
   RESEND_INVITE: "Enviou link de acesso",
+  PAY: "Registrou pagamento",
+  REOPEN: "Estornou pagamento",
+  CANCEL: "Cancelou",
+  UPLOAD: "Enviou arquivo",
+  REMIND_EMAIL: "Enviou lembrete por e-mail",
+  REMIND_WHATSAPP: "Enviou lembrete pelo WhatsApp",
+  PATIENT_CONFIRM: "Paciente confirmou pelo link",
+  PATIENT_CANCEL: "Paciente desmarcou pelo link",
+  SIGNUP: "Cadastrou a clínica (teste grátis)",
+  SUBSCRIBE: "Escolheu o plano",
+  PAYMENT_RECEIVED: "Pagamento da assinatura confirmado",
+  BILLING_EXTEND_TRIAL: "Estendeu o teste grátis",
+  BILLING_COMPLIMENTARY: "Liberou sem cobrança",
+  BILLING_END_COMPLIMENTARY: "Encerrou a cortesia",
 };

@@ -1,3 +1,4 @@
+import { assertDentistSlot } from "../billing/billing.rules";
 import {
   BadRequestException,
   ConflictException,
@@ -225,6 +226,8 @@ export class TeamService {
     const unique = [...new Set(roles)];
 
     if (unique.includes("DENTIST")) {
+      // Limite de dentistas do plano contratado.
+      await assertDentistSlot(tx, clinicId, userId);
       const professional = await tx.professional.findUnique({
         where: { clinicId_userId: { clinicId, userId } },
       });

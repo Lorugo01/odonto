@@ -13,6 +13,7 @@ import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { primaryRole } from "../../common/utils/permissions.util";
 import { clinicSettingsDto, loadClinicBranding } from "../clinic/clinic.util";
+import { daysLeft, hasAccess } from "../billing/billing.rules";
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
@@ -182,6 +183,11 @@ export class AuthService {
     return this.buildUser(userId);
   }
 
+  /** Sessão nova para quem acabou de se cadastrar (ex.: teste grátis da clínica). */
+  sessionFor(userId: string) {
+    return this.issue(userId);
+  }
+
   private async issue(userId: string) {
     const user = await this.buildUser(userId);
     const token = await this.jwt.signAsync({ sub: userId, clinicId: user.clinicId });
@@ -201,7 +207,7 @@ export class AuthService {
   private async buildUser(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { roles: { include: { clinic: true } } },
+      include: { roles: { include: { clinic: { include: { subscription: { include: { plan: true } } } } } } },
     });
     if (!user) throw new UnauthorizedException();
     // Clínica ativa: a primeira (não suspensa) em que o usuário tem papel de equipe.
@@ -224,6 +230,18 @@ export class AuthService {
       /** Papéis acumulados na clínica ativa; base das permissões no cliente. */
       roles,
       role: primaryRole(roles),
+      /** Situação da assinatura da clínica ativa (teste, pago, bloqueado). */
+      billing: clinic
+        ? {
+            status: clinic.subscription?.status ?? null,
+            planName: clinic.subscription?.plan?.name ?? null,
+            trialEndsAt: clinic.subscription?.trialEndsAt?.toISOString() ?? null,
+            trialDaysLeft:
+              clinic.subscription?.status === "TRIALING" ? daysLeft(clinic.subscription.trialEndsAt) : null,
+            currentPeriodEnd: clinic.subscription?.currentPeriodEnd?.toISOString() ?? null,
+            blocked: !hasAccess(clinic.subscription),
+          }
+        : null,
       /** Todos os vínculos, para quando houver troca de clínica. */
       memberships: user.roles.map((r) => ({
         clinicId: r.clinicId,

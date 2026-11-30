@@ -58,60 +58,69 @@ enum TreatmentPlanItemStatus {
 }
 
 model Clinic {
-  id        String       @id @default(cuid())
-  name      String
-  slug      String       @unique
-  timezone  String       @default("America/Sao_Paulo")
-  status    ClinicStatus @default(ACTIVE)
+  id               String       @id @default(cuid())
+  name             String
+  slug             String       @unique
+  timezone         String       @default("America/Sao_Paulo")
+  status           ClinicStatus @default(ACTIVE)
   /// Razão social, usada no timbre dos documentos.
-  legalName String?
-  cnpj      String?
-  phone     String?
-  email     String?
-  address   String?
-  website   String?
+  legalName        String?
+  cnpj             String?
+  phone            String?
+  email            String?
+  address          String?
+  website          String?
   /// URL http(s) ou data URL da logomarca.
-  logoUrl   String?
+  logoUrl          String?
   /// Cor da marca em hex (#RRGGBB). Botões, menu e acentos seguem este valor.
-  primaryColor String     @default("#0D9488")
+  primaryColor     String       @default("#0D9488")
   /// Texto opcional no rodapé das folhas impressas.
-  documentFooter String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  documentFooter   String?
+  /// Envia e-mail de lembrete com link de confirmação um dia antes da consulta.
+  remindersEnabled Boolean      @default(true)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
-  roles           UserClinicRole[]
-  professionals   Professional[]
-  services        Service[]
-  clinicPatients  ClinicPatient[]
-  appointments    Appointment[]
-  documents       Document[]
-  clinicalNotes   ClinicalNote[]
-  patientCharts   PatientChart[]
-  treatmentPlans  TreatmentPlan[]
-  auditLogs       AuditLog[]
+  roles               UserClinicRole[]
+  professionals       Professional[]
+  services            Service[]
+  clinicPatients      ClinicPatient[]
+  appointments        Appointment[]
+  documents           Document[]
+  clinicalNotes       ClinicalNote[]
+  patientCharts       PatientChart[]
+  treatmentPlans      TreatmentPlan[]
+  auditLogs           AuditLog[]
   odontogramSnapshots OdontogramSnapshot[]
+  receivables         Receivable[]
+  scheduleBlocks      ScheduleBlock[]
+  patientFiles        PatientFile[]
+  subscription        Subscription?
+  billingPayments     BillingPayment[]
 }
 
 model User {
-  id               String    @id @default(cuid())
-  email            String    @unique
-  passwordHash     String
-  name             String
-  isPlatformAdmin  Boolean   @default(false)
-  consentAt        DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String
+  name            String
+  isPlatformAdmin Boolean   @default(false)
+  consentAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  roles            UserClinicRole[]
-  patientProfile   PatientProfile?
-  professionals    Professional[]
-  refreshTokens    RefreshToken[]
-  passwordTokens   PasswordToken[]
-  auditLogs        AuditLog[]
-  authoredNotes    ClinicalNote[]
-  issuedDocuments  Document[]
+  roles               UserClinicRole[]
+  patientProfile      PatientProfile?
+  professionals       Professional[]
+  refreshTokens       RefreshToken[]
+  passwordTokens      PasswordToken[]
+  auditLogs           AuditLog[]
+  authoredNotes       ClinicalNote[]
+  issuedDocuments     Document[]
   odontogramSnapshots OdontogramSnapshot[]
-  authoredPlans    TreatmentPlan[]
+  authoredPlans       TreatmentPlan[]
+  receivedPayments    Receivable[]
+  uploadedFiles       PatientFile[]
 }
 
 model RefreshToken {
@@ -147,14 +156,14 @@ model PasswordToken {
 }
 
 model UserClinicRole {
-  id       String              @id @default(cuid())
-  userId   String
-  clinicId String
-  role     UserClinicRoleType
+  id        String             @id @default(cuid())
+  userId    String
+  clinicId  String
+  role      UserClinicRoleType
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
-  user     User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  clinic   Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clinic    Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
 
   @@unique([userId, clinicId, role])
   @@index([clinicId])
@@ -162,65 +171,67 @@ model UserClinicRole {
 }
 
 model PatientProfile {
-  id          String    @id @default(cuid())
-  userId      String    @unique
-  phone       String?
-  birthDate   DateTime?
-  notes       String?
-  deletedAt   DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String    @id @default(cuid())
+  userId    String    @unique
+  phone     String?
+  birthDate DateTime?
+  notes     String?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  clinicPatients ClinicPatient[]
-  appointments   Appointment[]
-  documents      Document[]
-  clinicalNotes  ClinicalNote[]
-  charts         PatientChart[]
+  clinicPatients      ClinicPatient[]
+  appointments        Appointment[]
+  documents           Document[]
+  clinicalNotes       ClinicalNote[]
+  charts              PatientChart[]
   odontogramSnapshots OdontogramSnapshot[]
-  treatmentPlans TreatmentPlan[]
+  treatmentPlans      TreatmentPlan[]
+  receivables         Receivable[]
+  files               PatientFile[]
 }
 
 /// Ficha clínica por clínica (dados pessoais, anamnese, odontograma, plano)
 model PatientChart {
-  id               String   @id @default(cuid())
-  clinicId         String
-  patientProfileId String
-  chartNumber      String?
+  id                       String         @id @default(cuid())
+  clinicId                 String
+  patientProfileId         String
+  chartNumber              String?
   /// CPF somente com dígitos
-  cpf              String?
-  gender           String?
-  occupation       String?
+  cpf                      String?
+  gender                   String?
+  occupation               String?
   /// Responsável legal (menores de idade)
-  guardianName     String?
-  guardianPhone    String?
-  maritalStatus    String?
-  phoneHome        String?
-  phoneWork        String?
-  phoneMobile      String?
-  address          String?
-  insurance        String?
-  referredBy       String?
-  allergyAntibiotic Boolean @default(false)
-  allergyAnesthetic  Boolean @default(false)
-  allergyDetails     String?
-  medSensitivity     Boolean?
-  medSensitivityDetails String?
-  highBloodPressure  Boolean?
+  guardianName             String?
+  guardianPhone            String?
+  maritalStatus            String?
+  phoneHome                String?
+  phoneWork                String?
+  phoneMobile              String?
+  address                  String?
+  insurance                String?
+  referredBy               String?
+  allergyAntibiotic        Boolean        @default(false)
+  allergyAnesthetic        Boolean        @default(false)
+  allergyDetails           String?
+  medSensitivity           Boolean?
+  medSensitivityDetails    String?
+  highBloodPressure        Boolean?
   highBloodPressureDetails String?
-  takingMedication   Boolean?
-  takingMedicationDetails String?
-  healthProblems     Boolean?
-  healthProblemsDetails String?
-  observations       String?
+  takingMedication         Boolean?
+  takingMedicationDetails  String?
+  healthProblems           Boolean?
+  healthProblemsDetails    String?
+  observations             String?
   /// Mapa dente FDI -> status (ex: {"18":"cárie","11":"restauração"})
-  odontogram         Json     @default("{}")
-  treatmentPlan      String?
-  planDate           DateTime?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
-  clinic             Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  patient            PatientProfile @relation(fields: [patientProfileId], references: [id], onDelete: Cascade)
+  odontogram               Json           @default("{}")
+  treatmentPlan            String?
+  planDate                 DateTime?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+  clinic                   Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient                  PatientProfile @relation(fields: [patientProfileId], references: [id], onDelete: Cascade)
 
   @@unique([clinicId, patientProfileId])
   @@index([clinicId])
@@ -256,6 +267,7 @@ model Professional {
   services       ProfessionalService[]
   hours          ProfessionalHours[]
   treatmentPlans TreatmentPlan[]
+  scheduleBlocks ScheduleBlock[]
 
   @@unique([clinicId, userId])
   @@index([clinicId])
@@ -319,27 +331,31 @@ model ProfessionalService {
 }
 
 model Appointment {
-  id               String            @id @default(cuid())
-  clinicId         String
-  professionalId   String
-  patientProfileId String
-  serviceId        String
-  startsAt         DateTime
-  endsAt           DateTime
-  status           AppointmentStatus @default(SCHEDULED)
+  id                  String             @id @default(cuid())
+  clinicId            String
+  professionalId      String
+  patientProfileId    String
+  serviceId           String
+  startsAt            DateTime
+  endsAt              DateTime
+  status              AppointmentStatus  @default(SCHEDULED)
   /// Motivo informado pelo paciente ao solicitar a consulta
-  patientNote      String?
+  patientNote         String?
   /// Item de plano aprovado ao qual esta consulta se refere, quando houver
   treatmentPlanItemId String?
-  deletedAt        DateTime?
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  clinic           Clinic            @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  professional     Professional      @relation(fields: [professionalId], references: [id], onDelete: Restrict)
-  patient          PatientProfile    @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
-  service          Service           @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  treatmentPlanItem TreatmentPlanItem? @relation(fields: [treatmentPlanItemId], references: [id], onDelete: SetNull)
-  clinicalNotes    ClinicalNote[]
+  /// Lembrete por e-mail já enviado (evita reenvio)
+  reminderSentAt      DateTime?
+  /// Hash do token do link "confirmar / não poderei ir" enviado no lembrete
+  confirmTokenHash    String?            @unique
+  deletedAt           DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  clinic              Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  professional        Professional       @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  patient             PatientProfile     @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
+  service             Service            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  treatmentPlanItem   TreatmentPlanItem? @relation(fields: [treatmentPlanItemId], references: [id], onDelete: SetNull)
+  clinicalNotes       ClinicalNote[]
 
   @@index([clinicId, startsAt])
   @@index([professionalId, startsAt])
@@ -375,27 +391,27 @@ model Document {
 /// Evolução clínica (prontuário). Após assinada (`signedAt`) torna-se imutável;
 /// retificação é feita registrando uma nova evolução.
 model ClinicalNote {
-  id               String         @id @default(cuid())
-  clinicId         String
-  patientProfileId String
+  id                  String             @id @default(cuid())
+  clinicId            String
+  patientProfileId    String
   /// Profissional responsável pelo registro (exigência de identificação no prontuário)
-  authorUserId     String?
+  authorUserId        String?
   /// Consulta à qual a evolução se refere, quando aplicável
-  appointmentId    String?
+  appointmentId       String?
   /// Plano/orçamento aprovado ao qual a evolução pertence
-  treatmentPlanId  String?
+  treatmentPlanId     String?
   /// Item específico do plano, quando a evolução for de um procedimento
   treatmentPlanItemId String?
-  body             String
-  signedAt         DateTime?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  clinic           Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  patient          PatientProfile @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
-  author           User?          @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
-  appointment      Appointment?   @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
-  treatmentPlan    TreatmentPlan? @relation(fields: [treatmentPlanId], references: [id], onDelete: SetNull)
-  treatmentPlanItem TreatmentPlanItem? @relation(fields: [treatmentPlanItemId], references: [id], onDelete: SetNull)
+  body                String
+  signedAt            DateTime?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  clinic              Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient             PatientProfile     @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
+  author              User?              @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+  appointment         Appointment?       @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  treatmentPlan       TreatmentPlan?     @relation(fields: [treatmentPlanId], references: [id], onDelete: SetNull)
+  treatmentPlanItem   TreatmentPlanItem? @relation(fields: [treatmentPlanItemId], references: [id], onDelete: SetNull)
 
   @@index([clinicId, patientProfileId])
   @@index([clinicId, patientProfileId, createdAt])
@@ -406,7 +422,7 @@ model ClinicalNote {
 
 /// Orçamento do dentista que, após o aceite do paciente, vira o tratamento.
 model TreatmentPlan {
-  id               String              @id @default(cuid())
+  id               String               @id @default(cuid())
   clinicId         String
   patientProfileId String
   professionalId   String
@@ -414,23 +430,24 @@ model TreatmentPlan {
   paymentPlan      TreatmentPaymentPlan @default(PARTICULAR)
   insuranceName    String?
   notes            String?
-  subtotalCents    Int                 @default(0)
-  discountCents    Int                 @default(0)
-  totalCents       Int                 @default(0)
-  status           TreatmentPlanStatus @default(DRAFT)
+  subtotalCents    Int                  @default(0)
+  discountCents    Int                  @default(0)
+  totalCents       Int                  @default(0)
+  status           TreatmentPlanStatus  @default(DRAFT)
   sentAt           DateTime?
   decidedAt        DateTime?
   startedAt        DateTime?
   completedAt      DateTime?
   decisionNote     String?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-  clinic           Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  patient          PatientProfile      @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
-  professional     Professional        @relation(fields: [professionalId], references: [id], onDelete: Restrict)
-  author           User                @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  clinic           Clinic               @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient          PatientProfile       @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
+  professional     Professional         @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  author           User                 @relation(fields: [authorUserId], references: [id], onDelete: Restrict)
   items            TreatmentPlanItem[]
   clinicalNotes    ClinicalNote[]
+  receivables      Receivable[]
 
   @@index([clinicId, patientProfileId])
   @@index([clinicId, status])
@@ -489,4 +506,187 @@ model OdontogramSnapshot {
   author           User?          @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
 
   @@index([clinicId, patientProfileId, createdAt])
+}
+
+enum PaymentMethod {
+  PIX
+  CASH
+  CREDIT_CARD
+  DEBIT_CARD
+  BANK_SLIP
+  TRANSFER
+  OTHER
+}
+
+enum ReceivableStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+/// Parcela a receber do paciente. Pagamento à vista é uma parcela única já paga.
+model Receivable {
+  id               String           @id @default(cuid())
+  clinicId         String
+  patientProfileId String
+  /// Orçamento aprovado de origem, quando houver
+  treatmentPlanId  String?
+  description      String
+  installment      Int              @default(1)
+  installments     Int              @default(1)
+  amountCents      Int
+  /// Vencimento (meia-noite local do dia)
+  dueDate          DateTime
+  status           ReceivableStatus @default(PENDING)
+  paidAt           DateTime?
+  method           PaymentMethod?
+  receivedByUserId String?
+  createdByUserId  String?
+  notes            String?
+  cancelledAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  clinic           Clinic           @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient          PatientProfile   @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
+  plan             TreatmentPlan?   @relation(fields: [treatmentPlanId], references: [id], onDelete: SetNull)
+  receivedBy       User?            @relation(fields: [receivedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, status, dueDate])
+  @@index([clinicId, paidAt])
+  @@index([clinicId, patientProfileId])
+  @@index([treatmentPlanId])
+}
+
+/// Horário em que não se marca consulta: folga, almoço, feriado.
+/// Sem `professionalId`, vale para a clínica toda.
+model ScheduleBlock {
+  id              String        @id @default(cuid())
+  clinicId        String
+  professionalId  String?
+  startsAt        DateTime
+  endsAt          DateTime
+  reason          String
+  createdByUserId String?
+  createdAt       DateTime      @default(now())
+  clinic          Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  professional    Professional? @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, startsAt])
+  @@index([professionalId, startsAt])
+}
+
+enum PatientFileCategory {
+  XRAY
+  PHOTO
+  EXAM
+  CONSENT
+  OTHER
+}
+
+/// Arquivo enviado para a ficha do paciente (raio-X, foto, termo assinado).
+/// O conteúdo fica no disco (`UPLOAD_DIR`); aqui só os metadados.
+model PatientFile {
+  id                String              @id @default(cuid())
+  clinicId          String
+  patientProfileId  String
+  uploadedByUserId  String?
+  category          PatientFileCategory
+  title             String
+  originalName      String
+  mimeType          String
+  sizeBytes         Int
+  storageKey        String              @unique
+  sharedWithPatient Boolean             @default(false)
+  deletedAt         DateTime?
+  createdAt         DateTime            @default(now())
+  clinic            Clinic              @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient           PatientProfile      @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
+  uploadedBy        User?               @relation(fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId, patientProfileId])
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  /// Teste grátis: acesso liberado até `trialEndsAt`
+  TRIALING
+  /// Pago e em dia
+  ACTIVE
+  /// Cobrança vencida: acesso continua durante a tolerância
+  PAST_DUE
+  /// Cancelada: acesso até o fim do período já pago
+  CANCELED
+  /// Liberada pela plataforma sem cobrança (parceiros, clínicas antigas)
+  COMPLIMENTARY
+}
+
+/// Plano vendido no site. O limite é o número de dentistas da clínica.
+model Plan {
+  id               String         @id @default(cuid())
+  code             String         @unique
+  name             String
+  description      String?
+  /// Vazio = ilimitado
+  maxProfessionals Int?
+  monthlyCents     Int
+  yearlyCents      Int
+  active           Boolean        @default(true)
+  sortOrder        Int            @default(0)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  subscriptions    Subscription[]
+}
+
+/// Assinatura da clínica no MeuOdonto (cobrança recorrente pelo Asaas).
+model Subscription {
+  id                  String             @id @default(cuid())
+  clinicId            String             @unique
+  planId              String?
+  cycle               BillingCycle       @default(MONTHLY)
+  status              SubscriptionStatus @default(TRIALING)
+  trialEndsAt         DateTime?
+  /// Acesso pago até esta data (renovada a cada pagamento confirmado)
+  currentPeriodEnd    DateTime?
+  cancelAtPeriodEnd   Boolean            @default(false)
+  canceledAt          DateTime?
+  /// CPF ou CNPJ de quem paga (exigido pelo Asaas)
+  billingDocument     String?
+  billingEmail        String?
+  asaasCustomerId     String?
+  asaasSubscriptionId String?            @unique
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  clinic              Clinic             @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  plan                Plan?              @relation(fields: [planId], references: [id], onDelete: SetNull)
+}
+
+/// Fatura da assinatura (espelho da cobrança no Asaas).
+model BillingPayment {
+  id          String    @id @default(cuid())
+  clinicId    String
+  /// Id da cobrança no Asaas (ou "sim_..." no modo simulado)
+  externalId  String    @unique
+  valueCents  Int
+  status      String
+  billingType String?
+  dueDate     DateTime
+  paidAt      DateTime?
+  invoiceUrl  String?
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  clinic      Clinic    @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+
+  @@index([clinicId, dueDate])
+}
+
+/// Eventos de webhook já processados (o Asaas pode reenviar o mesmo evento).
+model BillingEvent {
+  id        String   @id
+  type      String
+  createdAt DateTime @default(now())
 }

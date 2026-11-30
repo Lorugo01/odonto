@@ -24,9 +24,9 @@ export function Badge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${tones[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold ${tones[tone]} ${className}`}
     >
-      {icon}
+      {icon ?? <span className="h-1.5 w-1.5 rounded-full bg-current opacity-70" />}
       {children}
     </span>
   );

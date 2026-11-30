@@ -10,8 +10,13 @@ export class AppointmentsController {
   constructor(private readonly appointments: AppointmentsService) {}
 
   @Get()
-  list(@CurrentUser() user: AuthUser, @Query("from") from?: string, @Query("to") to?: string) {
-    return this.appointments.list(user, from, to);
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query("from") from?: string,
+    @Query("to") to?: string,
+    @Query("professionalId") professionalId?: string,
+  ) {
+    return this.appointments.list(user, from, to, professionalId);
   }
 
   /** Fila de solicitações pendentes de aprovação. */

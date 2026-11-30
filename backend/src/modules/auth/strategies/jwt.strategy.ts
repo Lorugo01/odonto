@@ -5,6 +5,7 @@ import { ExtractJwt, Strategy } from "passport-jwt";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { AuthUser } from "../../../common/decorators/current-user.decorator";
 import { primaryRole } from "../../../common/utils/permissions.util";
+import { hasAccess } from "../../billing/billing.rules";
 
 type JwtPayload = {
   sub: string;
@@ -28,7 +29,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(req: { headers: Record<string, string | string[] | undefined> }, payload: JwtPayload): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      include: { roles: { include: { clinic: true } } },
+      include: { roles: { include: { clinic: { include: { subscription: true } } } } },
     });
     if (!user) {
       throw new UnauthorizedException("Acesso não autorizado");
@@ -61,6 +62,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       clinicId,
       clinicName: membership?.clinic.name ?? "",
       isPlatformAdmin: user.isPlatformAdmin,
+      billingBlocked: membership ? !hasAccess(membership.clinic.subscription) : false,
     };
   }
 }

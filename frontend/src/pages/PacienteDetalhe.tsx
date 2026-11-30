@@ -11,13 +11,15 @@ import {
   Loader2,
   MessageCircle,
   NotebookPen,
+  Paperclip,
   Save,
   Smile,
   Stethoscope,
+  Wallet,
 } from "lucide-react";
 import { api } from "../services/api";
 import { downloadJson } from "../utils/download";
-import { canSeeClinicalNotes } from "../types";
+import { canSeeClinicalNotes, hasRole } from "../types";
 import { useAuthStore } from "../store/auth";
 import { btn } from "../utils/buttonStyles";
 import { Odontogram, OdontogramData, PlanDraft } from "../components/paciente/odontogram";
@@ -26,6 +28,8 @@ import { ageFrom, clinicalAlerts, formatAge, maskCpf, maskPhone, whatsappUrl } f
 import { ClinicalNotes } from "../components/paciente/ClinicalNotes";
 import { PatientTreatments } from "../components/paciente/tratamentos/PatientTreatments";
 import { PatientDocuments } from "../components/paciente/documentos/PatientDocuments";
+import { PatientFiles } from "../components/paciente/arquivos/PatientFiles";
+import { PatientFinance } from "../components/paciente/financeiro/PatientFinance";
 import {
   Card,
   CardHeader,
@@ -84,7 +88,7 @@ type PatientAppointment = {
   service: { name: string };
 };
 
-type Tab = "ficha" | "tratamentos" | "evolucao" | "documentos" | "historico";
+type Tab = "ficha" | "tratamentos" | "evolucao" | "documentos" | "arquivos" | "financeiro" | "historico";
 
 const emptyChart: Chart = {
   name: "",
@@ -134,6 +138,7 @@ export default function PacienteDetalhe() {
   const toast = useToast();
   const user = useAuthStore((s) => s.user);
   const showNotes = canSeeClinicalNotes(user);
+  const showFinance = hasRole(user, "CLINIC_ADMIN", "RECEPTION");
 
   const [chart, setChart] = useState<Chart>(emptyChart);
   const [appointments, setAppointments] = useState<PatientAppointment[]>([]);
@@ -171,9 +176,13 @@ export default function PacienteDetalhe() {
         ? [{ id: "evolucao" as Tab, label: "Evolução", icon: <NotebookPen size={15} /> }]
         : []),
       { id: "documentos" as Tab, label: "Documentos", icon: <FileText size={15} /> },
+      { id: "arquivos" as Tab, label: "Arquivos", icon: <Paperclip size={15} /> },
+      ...(showFinance
+        ? [{ id: "financeiro" as Tab, label: "Financeiro", icon: <Wallet size={15} /> }]
+        : []),
       { id: "historico" as Tab, label: "Histórico", icon: <CalendarDays size={15} /> },
     ],
-    [showNotes],
+    [showNotes, showFinance],
   );
 
   async function load() {
@@ -339,6 +348,10 @@ export default function PacienteDetalhe() {
           }}
         />
       ) : null}
+
+      {tab === "arquivos" && id ? <PatientFiles patientProfileId={id} /> : null}
+
+      {tab === "financeiro" && showFinance && id ? <PatientFinance patientId={id} /> : null}
 
       {tab === "historico" ? (
         <Card>

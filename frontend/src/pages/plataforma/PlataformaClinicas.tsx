@@ -20,7 +20,9 @@ import {
   Table,
   useToast,
 } from "../../components/ui";
-import { ClinicDetail, ClinicRow, ClinicStatusBadge, InviteLinkBox, slugify, timeAgo } from "./shared";
+import { ClinicDetail, ClinicRow, ClinicStatusBadge, InviteLinkBox, SubscriptionBadge, slugify, timeAgo } from "./shared";
+import { formatCents } from "../../utils/money";
+import { Sparkles, Wallet } from "lucide-react";
 
 const emptyForm = {
   name: "",
@@ -68,6 +70,9 @@ export default function PlataformaClinicas() {
     () => ({
       active: rows.filter((r) => r.status === "ACTIVE").length,
       suspended: rows.filter((r) => r.status === "SUSPENDED").length,
+      mrr: rows.reduce((s, r) => s + (r.billing?.monthlyValueCents ?? 0), 0),
+      paying: rows.filter((r) => r.billing?.status === "ACTIVE" || r.billing?.status === "PAST_DUE").length,
+      trialing: rows.filter((r) => r.billing?.status === "TRIALING" && r.billing.hasAccess).length,
       patients: rows.reduce((s, r) => s + r.patients, 0),
       appts: rows.reduce((s, r) => s + r.appointments30d, 0),
     }),
@@ -126,12 +131,18 @@ export default function PlataformaClinicas() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Clínicas ativas" value={String(totals.active)} icon={<Building2 size={20} />} />
         <StatCard
-          label="Suspensas"
-          value={String(totals.suspended)}
-          icon={<Building2 size={20} />}
+          label="Receita mensal"
+          value={formatCents(totals.mrr)}
+          hint={`${totals.paying} assinantes`}
+          icon={<Wallet size={20} />}
+          tone="success"
+        />
+        <StatCard
+          label="Em teste grátis"
+          value={String(totals.trialing)}
+          icon={<Sparkles size={20} />}
           tone="warning"
         />
-        <StatCard label="Pacientes" value={String(totals.patients)} icon={<Users size={20} />} tone="success" />
         <StatCard
           label="Consultas (30 dias)"
           value={String(totals.appts)}
@@ -167,6 +178,7 @@ export default function PlataformaClinicas() {
             <TR>
               <TH>Clínica</TH>
               <TH>Situação</TH>
+              <TH>Assinatura</TH>
               <TH className="hidden md:table-cell">Pacientes</TH>
               <TH className="hidden md:table-cell">Equipe</TH>
               <TH className="hidden lg:table-cell">Consultas 30d</TH>
@@ -183,6 +195,9 @@ export default function PlataformaClinicas() {
                 </TD>
                 <TD>
                   <ClinicStatusBadge status={c.status} />
+                </TD>
+                <TD>
+                  <SubscriptionBadge billing={c.billing} />
                 </TD>
                 <TD className="hidden tabular-nums md:table-cell">{c.patients}</TD>
                 <TD className="hidden tabular-nums md:table-cell">{c.staff}</TD>

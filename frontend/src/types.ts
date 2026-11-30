@@ -15,8 +15,20 @@ export type Usuario = {
   role: Role;
   /** Papéis acumulados na clínica ativa; é a base das permissões. */
   roles: Role[];
+  /** Assinatura da clínica ativa no MeuOdonto. */
+  billing?: Billing | null;
   /** Vínculos em todas as clínicas. */
   memberships: Array<{ clinicId: string; clinicName: string; role: Role }>;
+};
+
+export type Billing = {
+  status: "TRIALING" | "ACTIVE" | "PAST_DUE" | "CANCELED" | "COMPLIMENTARY" | null;
+  planName: string | null;
+  trialEndsAt: string | null;
+  trialDaysLeft: number | null;
+  currentPeriodEnd: string | null;
+  /** Teste vencido ou pagamento atrasado além da tolerância. */
+  blocked: boolean;
 };
 
 export type Appointment = {
@@ -25,6 +37,8 @@ export type Appointment = {
   endsAt?: string;
   status: string;
   patientNote?: string | null;
+  /** Lembrete por e-mail/WhatsApp já enviado. */
+  reminderSentAt?: string | null;
   professional: { id?: string; name: string; specialty?: string | null };
   patient?: { id: string; name: string };
   service: { id?: string; name: string; durationMin?: number };
@@ -77,6 +91,9 @@ export function hasRole(source: RoleSource, ...roles: Role[]): boolean {
 export function homePath(user: Usuario): string {
   // hasRole libera tudo para o admin da plataforma; aqui contam só os vínculos reais.
   const own = user.roles ?? [];
+  if (user.billing?.blocked && !user.isPlatformAdmin) {
+    return own.includes("CLINIC_ADMIN") ? "/assinatura" : "/acesso-pausado";
+  }
   if (own.some((r) => r !== "PATIENT")) return "/dashboard";
   if (own.includes("PATIENT")) return "/inicio";
   return user.isPlatformAdmin ? "/plataforma" : "/inicio";

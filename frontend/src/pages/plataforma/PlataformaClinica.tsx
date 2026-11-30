@@ -32,6 +32,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { ClinicDetail, ClinicStatusBadge, InviteLinkBox, ROLE_TEXT, slugify } from "./shared";
+import { SubscriptionCard } from "./SubscriptionCard";
 
 const dateFmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
@@ -184,6 +185,8 @@ export default function PlataformaClinica() {
           Clínica suspensa: equipe e pacientes não conseguem entrar. Os dados continuam guardados.
         </p>
       ) : null}
+
+      <SubscriptionCard clinic={clinic} onChanged={apply} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Pacientes" value={String(clinic.usage.patients)} icon={<Users size={20} />} />

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { isPatientOnly } from "../../common/utils/permissions.util";
+import { mergeWeekHours } from "../../common/utils/hours.util";
 import { CreateServiceDto, UpdateServiceDto } from "./dto/catalog.dto";
 
 @Injectable()
@@ -20,14 +21,22 @@ export class CatalogService {
   async professionals(user: AuthUser) {
     const rows = await this.prisma.professional.findMany({
       where: { clinicId: user.clinicId },
-      include: { user: true },
+      include: { user: true, hours: true },
       orderBy: { user: { name: "asc" } },
     });
     return rows.map((p) => ({
       id: p.id,
+      userId: p.userId,
       name: p.user.name,
       cro: p.cro,
       specialty: p.specialty,
+      // Expediente da semana (0 = domingo), usado na grade da agenda.
+      hours: mergeWeekHours(p.hours).map(({ weekday, enabled, startMin, endMin }) => ({
+        weekday,
+        enabled,
+        startMin,
+        endMin,
+      })),
     }));
   }
 

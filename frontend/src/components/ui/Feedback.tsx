@@ -29,9 +29,13 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-4 py-10 text-center">
-      {icon ? <span className="text-ink-soft">{icon}</span> : null}
-      <p className="font-semibold text-ink">{title}</p>
+    <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+      {icon ? (
+        <span className="mb-1 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-primary-soft to-canvas text-primary ring-1 ring-primary/10">
+          {icon}
+        </span>
+      ) : null}
+      <p className="font-bold text-ink">{title}</p>
       {description ? <p className="max-w-sm text-sm text-ink-muted">{description}</p> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

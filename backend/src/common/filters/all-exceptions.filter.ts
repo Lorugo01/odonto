@@ -27,11 +27,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let messages: string[] = [];
+    /** Código de máquina opcional (ex.: BILLING_REQUIRED), para o front reagir. */
+    let code: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const body = exception.getResponse();
       messages = this.extractHttpMessages(body);
+      const rawCode = typeof body === "object" && body ? (body as Record<string, unknown>).code : undefined;
+      if (typeof rawCode === "string") code = rawCode;
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError) {
       status = HttpStatus.BAD_REQUEST;
       if (exception.code === "P2025") status = HttpStatus.NOT_FOUND;
@@ -54,6 +58,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     response.status(status).json({
       statusCode: status,
+      ...(code ? { code } : {}),
       message,
       messages: userMessages,
       path: request.url,

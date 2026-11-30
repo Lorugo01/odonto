@@ -2,6 +2,16 @@ import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Badge } from "../../components/ui";
 
+export type BillingInfo = {
+  status: "TRIALING" | "ACTIVE" | "PAST_DUE" | "CANCELED" | "COMPLIMENTARY" | null;
+  planName: string | null;
+  cycle: "MONTHLY" | "YEARLY" | null;
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  hasAccess: boolean;
+  monthlyValueCents: number;
+};
+
 export type ClinicRow = {
   id: string;
   name: string;
@@ -12,6 +22,7 @@ export type ClinicRow = {
   staff: number;
   appointments30d: number;
   lastActivityAt: string | null;
+  billing: BillingInfo;
 };
 
 export type ClinicDetail = {
@@ -27,7 +38,39 @@ export type ClinicDetail = {
   usage: { patients: number; appointments30d: number; treatmentPlans: number; documents: number };
   team: Array<{ id: string; name: string; email: string; roles: string[]; invitePending: boolean }>;
   recentActivity: Array<{ action: string; entity: string; userName: string | null; createdAt: string }>;
+  billing: BillingInfo & {
+    billingDocument: string | null;
+    billingEmail: string | null;
+    asaasSubscriptionId: string | null;
+    payments: Array<{ id: string; valueCents: number; status: string; dueDate: string; paidAt: string | null; invoiceUrl: string | null }>;
+  };
 };
+
+/** Situação da assinatura em uma etiqueta. */
+export function SubscriptionBadge({ billing }: { billing: BillingInfo }) {
+  if (!billing.status) return <Badge>Sem assinatura</Badge>;
+  if (!billing.hasAccess) {
+    return <Badge tone="danger">{billing.status === "TRIALING" ? "Teste vencido" : "Bloqueada"}</Badge>;
+  }
+  switch (billing.status) {
+    case "TRIALING": {
+      const days = billing.trialEndsAt
+        ? Math.max(0, Math.ceil((new Date(billing.trialEndsAt).getTime() - Date.now()) / 86_400_000))
+        : 0;
+      return <Badge tone="primary">Teste · {days}d</Badge>;
+    }
+    case "ACTIVE":
+      return <Badge tone="success">{billing.planName ?? "Assinante"}{billing.cycle === "YEARLY" ? " · anual" : ""}</Badge>;
+    case "PAST_DUE":
+      return <Badge tone="warning">Em atraso</Badge>;
+    case "CANCELED":
+      return <Badge tone="warning">Cancelada</Badge>;
+    case "COMPLIMENTARY":
+      return <Badge>Cortesia</Badge>;
+    default:
+      return <Badge>{billing.status}</Badge>;
+  }
+}
 
 export function ClinicStatusBadge({ status }: { status: string }) {
   return status === "ACTIVE" ? <Badge tone="success">Ativa</Badge> : <Badge tone="danger">Suspensa</Badge>;

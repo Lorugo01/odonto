@@ -3,14 +3,14 @@ import { ReactNode, ThHTMLAttributes, TdHTMLAttributes } from "react";
 /** Tabela com header fixo de estilo, hover de linha e rolagem horizontal no mobile. */
 export function Table({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`overflow-x-auto rounded-xl border border-line bg-surface shadow-card ${className}`}>
+    <div className={`overflow-x-auto rounded-2xl border border-line/80 bg-surface shadow-card ${className}`}>
       <table className="w-full border-collapse text-sm">{children}</table>
     </div>
   );
 }
 
 export function THead({ children }: { children: ReactNode }) {
-  return <thead className="bg-canvas text-ink-muted">{children}</thead>;
+  return <thead className="border-b border-line bg-canvas/60 text-ink-muted">{children}</thead>;
 }
 
 export function TBody({ children }: { children: ReactNode }) {
@@ -41,7 +41,7 @@ export function TR({
 export function TH({ children, className = "", ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={`px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide ${className}`}
+      className={`px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider ${className}`}
       {...props}
     >
       {children}
@@ -51,7 +51,7 @@ export function TH({ children, className = "", ...props }: ThHTMLAttributes<HTML
 
 export function TD({ children, className = "", ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td className={`px-4 py-3 align-middle text-ink ${className}`} {...props}>
+    <td className={`px-4 py-3.5 align-middle text-ink ${className}`} {...props}>
       {children}
     </td>
   );

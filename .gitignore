@@ -18,3 +18,8 @@ frontend/dist
 # Produção: segredos e cópias do banco
 deploy/.env.prod
 backups/
+uploads/
+
+# Gravações brutas dos vídeos da landing
+scripts/landing/gravacoes/
+promo/

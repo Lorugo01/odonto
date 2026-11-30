@@ -12,13 +12,13 @@ export default {
           soft: "var(--brand-soft)",
         },
         secondary: "#0F766E",
-        canvas: "#F1F5F9",
+        canvas: "#EEF1F6",
         surface: "#FFFFFF",
-        line: "#E2E8F0",
+        line: "#D3DAE4",
         ink: {
           DEFAULT: "#0F172A",
           muted: "#64748B",
-          soft: "#94A3B8",
+          soft: "#7C8A9E",
         },
         success: { DEFAULT: "#16A34A", soft: "#DCFCE7" },
         warning: { DEFAULT: "#D97706", soft: "#FEF3C7" },
@@ -27,8 +27,10 @@ export default {
         neutral: "#0F172A",
       },
       boxShadow: {
-        card: "0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)",
-        pop: "0 10px 30px -12px rgb(15 23 42 / 0.25)",
+        card: "0 1px 2px 0 rgb(15 23 42 / 0.04), 0 2px 6px -2px rgb(15 23 42 / 0.06)",
+        lift: "0 2px 4px -1px rgb(15 23 42 / 0.06), 0 12px 24px -8px rgb(15 23 42 / 0.12)",
+        pop: "0 24px 48px -16px rgb(15 23 42 / 0.28)",
+        brand: "0 1px 2px 0 rgb(15 23 42 / 0.10), 0 6px 16px -6px var(--brand)",
       },
       keyframes: {
         "fade-in": {

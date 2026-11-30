@@ -15,7 +15,7 @@ import {
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { AuthUser, CurrentUser } from "../../common/decorators/current-user.decorator";
 import { PlatformService } from "./platform.service";
-import { AddAdminDto, CreateClinicDto, UpdateClinicDto } from "./dto/platform.dto";
+import { AddAdminDto, BillingActionDto, CreateClinicDto, UpdateClinicDto, UpdatePlanDto } from "./dto/platform.dto";
 
 /** Só o administrador geral do SaaS (User.isPlatformAdmin). */
 @Injectable()
@@ -65,5 +65,20 @@ export class PlatformController {
   @Delete("clinics/:id/admins/:userId")
   removeAdmin(@CurrentUser() user: AuthUser, @Param("id") id: string, @Param("userId") userId: string) {
     return this.platform.removeAdmin(user, id, userId);
+  }
+
+  @Post("clinics/:id/billing")
+  billing(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: BillingActionDto) {
+    return this.platform.billingAction(user, id, dto);
+  }
+
+  @Get("plans")
+  plans() {
+    return this.platform.listPlans();
+  }
+
+  @Patch("plans/:code")
+  updatePlan(@CurrentUser() user: AuthUser, @Param("code") code: string, @Body() dto: UpdatePlanDto) {
+    return this.platform.updatePlan(user, code, dto);
   }
 }
