@@ -1,0 +1,35 @@
+# Servidor que já tem um proxy com HTTPS nas portas 80/443 (ex.: o Caddy de
+# outro projeto). O front deixa de abrir portas e de emitir certificado: o
+# proxy da máquina encaminha o domínio para ele pela rede Docker compartilhada.
+#
+# Uso (junto com o arquivo principal):
+#   docker compose -f docker-compose.prod.yml -f deploy/docker-compose.behind-proxy.yml \
+#     --env-file deploy/.env.prod up -d --build
+#
+# No Caddy da máquina:
+#   meuodonto.seudominio.com {
+#     reverse_proxy odonto-web:80
+#   }
+services:
+  api:
+    environment:
+      # Dois saltos até a API (proxy da máquina -> Caddy do front): sem isso o
+      # IP de todo mundo seria o do proxy e o limite de tentativas de login
+      # valeria para todos os usuários juntos.
+      TRUST_PROXY: 2
+
+  web:
+    environment:
+      # Só HTTP dentro da rede Docker; o HTTPS fica com o proxy da máquina.
+      DOMAIN: ":80"
+    ports: !reset []
+    networks:
+      default:
+      proxy:
+        aliases:
+          - odonto-web
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}
