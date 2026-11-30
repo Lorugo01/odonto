@@ -1,14 +1,22 @@
 # Servidor que já tem um proxy com HTTPS nas portas 80/443 (ex.: o Caddy de
-# outro projeto). O front deixa de abrir portas e de emitir certificado: o
-# proxy da máquina encaminha o domínio para ele pela rede Docker compartilhada.
+# outro projeto). O front deixa de abrir 80/443 e de emitir certificado: ele
+# escuta só num endereço interno e o proxy da máquina encaminha o domínio.
+#
+# O front NÃO entra na rede Docker do outro projeto: lá o nome do serviço
+# ("web") colidiria com o de outro site, e o proxy dividiria o tráfego entre os
+# dois. Por isso a ligação é por IP:porta.
 #
 # Uso (junto com o arquivo principal):
 #   docker compose -f docker-compose.prod.yml -f deploy/docker-compose.behind-proxy.yml \
 #     --env-file deploy/.env.prod up -d --build
 #
+# PROXY_BIND (no .env.prod): endereço em que o front escuta. Use o gateway da
+# rede Docker do proxy (docker network inspect <rede> -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}'),
+# que o contêiner do proxy alcança e a internet não. Ex.: PROXY_BIND=172.18.0.1:8092
+#
 # No Caddy da máquina:
 #   meuodonto.seudominio.com {
-#     reverse_proxy odonto-web:80
+#     reverse_proxy 172.18.0.1:8092
 #   }
 services:
   api:
@@ -20,16 +28,7 @@ services:
 
   web:
     environment:
-      # Só HTTP dentro da rede Docker; o HTTPS fica com o proxy da máquina.
+      # Só HTTP; o HTTPS fica com o proxy da máquina.
       DOMAIN: ":80"
-    ports: !reset []
-    networks:
-      default:
-      proxy:
-        aliases:
-          - odonto-web
-
-networks:
-  proxy:
-    external: true
-    name: ${PROXY_NETWORK:-proxy}
+    ports: !override
+      - "${PROXY_BIND:?defina PROXY_BIND no .env.prod (ex.: 172.18.0.1:8092)}:80"
