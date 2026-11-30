@@ -6,6 +6,7 @@ import {
   Ban,
   Building2,
   FileText,
+  LogIn,
   Loader2,
   MailPlus,
   RotateCcw,
@@ -16,6 +17,8 @@ import {
   Users,
 } from "lucide-react";
 import { api } from "../../services/api";
+import { useAuthStore } from "../../store/auth";
+import { Usuario } from "../../types";
 import { ACTION_LABEL, ENTITY_LABEL } from "../../utils/auditLabels";
 import { btn } from "../../utils/buttonStyles";
 import {
@@ -51,6 +54,7 @@ export default function PlataformaClinica() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [admin, setAdmin] = useState({ name: "", email: "" });
   const [invite, setInvite] = useState<InviteResult>(null);
+  const [entering, setEntering] = useState(false);
   const [removing, setRemoving] = useState<ClinicDetail["team"][number] | null>(null);
 
   function apply(data: ClinicDetail) {
@@ -153,6 +157,22 @@ export default function PlataformaClinica() {
 
   const suspended = clinic.status === "SUSPENDED";
 
+  /** Entra no sistema da clínica com acesso total (fica na auditoria dela). */
+  async function enterClinic() {
+    if (!clinic) return;
+    setEntering(true);
+    try {
+      const { data } = await api.post<{ token: string; user: Usuario }>("/auth/switch-clinic", { clinicId: clinic.id });
+      const store = useAuthStore.getState();
+      store.setToken(data.token);
+      store.setUser(data.user);
+      window.location.assign("/dashboard");
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Não foi possível acessar a clínica");
+      setEntering(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <Link to="/plataforma" className="inline-flex items-center gap-1 text-sm font-medium text-primary">
@@ -170,14 +190,26 @@ export default function PlataformaClinica() {
             /{clinic.slug} · cliente desde {new Date(clinic.createdAt).toLocaleDateString("pt-BR")}
           </p>
         </div>
-        <button
-          type="button"
-          className={suspended ? btn.success : btn.danger}
-          onClick={() => setStatusOpen(true)}
-        >
-          {suspended ? <RotateCcw size={15} /> : <Ban size={15} />}
-          {suspended ? "Reativar clínica" : "Suspender clínica"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={btn.primary}
+            onClick={() => void enterClinic()}
+            disabled={entering}
+            title="Abre agenda, pacientes, financeiro e assinatura da clínica com acesso de administrador"
+          >
+            {entering ? <Loader2 size={15} className="animate-spin" /> : <LogIn size={15} />}
+            Acessar clínica
+          </button>
+          <button
+            type="button"
+            className={suspended ? btn.success : btn.danger}
+            onClick={() => setStatusOpen(true)}
+          >
+            {suspended ? <RotateCcw size={15} /> : <Ban size={15} />}
+            {suspended ? "Reativar clínica" : "Suspender clínica"}
+          </button>
+        </div>
       </Card>
 
       {suspended ? (

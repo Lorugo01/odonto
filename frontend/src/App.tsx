@@ -7,6 +7,7 @@ import Cadastro from "./pages/Cadastro";
 import EsqueciSenha from "./pages/EsqueciSenha";
 import Privacidade from "./pages/Privacidade";
 import RedefinirSenha from "./pages/RedefinirSenha";
+import ConfirmarEmail from "./pages/ConfirmarEmail";
 import { DefaultRedirect } from "./pages/DefaultRedirect";
 import Dashboard from "./pages/Dashboard";
 import Agenda from "./pages/Agenda";
@@ -25,6 +26,7 @@ import Auditoria from "./pages/Auditoria";
 import MeusOrcamentos from "./pages/MeusOrcamentos";
 import Financeiro from "./pages/Financeiro";
 import ConfirmarConsulta from "./pages/ConfirmarConsulta";
+import VerificarDocumento from "./pages/VerificarDocumento";
 import Landing from "./pages/Landing";
 import Comecar from "./pages/Comecar";
 import Assinatura from "./pages/Assinatura";
@@ -48,8 +50,12 @@ export default function App() {
       <Route path="/esqueci-senha" element={<EsqueciSenha />} />
       <Route path="/privacidade" element={<Privacidade />} />
       <Route path="/redefinir-senha" element={<RedefinirSenha />} />
+      <Route path="/confirmar-email" element={<ConfirmarEmail />} />
       {/* Link do lembrete: o paciente confirma sem precisar entrar */}
       <Route path="/confirmar" element={<ConfirmarConsulta />} />
+      {/* Conferência pública do código impresso nos documentos */}
+      <Route path="/verificar" element={<VerificarDocumento />} />
+      <Route path="/verificar/:code" element={<VerificarDocumento />} />
       <Route element={<ProtectedRoute />}>
         {/* Fora do AppLayout: a folha de impressão não leva menu nem cabeçalho */}
         <Route path="/documentos/:id/imprimir" element={<DocumentoImpressao />} />

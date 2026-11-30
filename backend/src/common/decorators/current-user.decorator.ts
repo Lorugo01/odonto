@@ -3,7 +3,7 @@ import { UserClinicRoleType } from "@prisma/client";
 
 export type AuthUser = {
   userId: string;
-  email: string;
+  email: string | null;
   name: string;
   /** Papel de maior precedência, usado para exibição. */
   role: UserClinicRoleType;

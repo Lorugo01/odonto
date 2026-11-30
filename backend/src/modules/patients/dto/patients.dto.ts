@@ -12,10 +12,13 @@ import {
 export class CreatePatientDto {
   @IsString()
   @MinLength(2)
+  @MaxLength(160)
   name!: string;
 
-  @IsEmail()
-  email!: string;
+  /** Opcional: sem e-mail o paciente não tem acesso ao app, só a ficha. */
+  @IsOptional()
+  @IsEmail({}, { message: "E-mail inválido" })
+  email?: string;
 
   @IsOptional()
   @IsString()
@@ -29,9 +32,23 @@ export class CreatePatientDto {
   @IsString()
   birthDate?: string;
 
+  /** Responsável legal (menores de idade). */
   @IsOptional()
   @IsString()
-  senha?: string;
+  @MaxLength(160)
+  guardianName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  guardianPhone?: string;
+}
+
+export class InvitePatientDto {
+  /** Para quem foi cadastrado sem e-mail (ou para corrigir antes do 1º acesso). */
+  @IsOptional()
+  @IsEmail({}, { message: "E-mail inválido" })
+  email?: string;
 }
 
 export const PATIENT_STATUSES = ["ACTIVE", "ARCHIVED"] as const;

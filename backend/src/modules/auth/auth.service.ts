@@ -1,19 +1,22 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
-import { PasswordTokenPurpose } from "@prisma/client";
+import { PasswordTokenPurpose, UserClinicRoleType } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 import { createHash, randomBytes } from "crypto";
 import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../../prisma/prisma.service";
-import { primaryRole } from "../../common/utils/permissions.util";
+import { PLATFORM_ROLES, primaryRole } from "../../common/utils/permissions.util";
 import { clinicSettingsDto, loadClinicBranding } from "../clinic/clinic.util";
 import { daysLeft, hasAccess } from "../billing/billing.rules";
+import { normalizeCpf } from "../../common/utils/cpf.util";
+import { linkPatientToClinic } from "../patients/patient-identity";
 import {
   ChangePasswordDto,
   ForgotPasswordDto,
@@ -21,6 +24,7 @@ import {
   RefreshDto,
   RegisterPatientDto,
   ResetPasswordDto,
+  TokenDto,
 } from "./dto/auth.dto";
 
 const REFRESH_DAYS = 30;
@@ -31,6 +35,17 @@ const INVITE_TTL_DAYS = 7;
 export function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
+
+/** Senha que ninguém conhece: a conta só ganha acesso pelo convite. */
+export function unusablePasswordHash() {
+  return bcrypt.hash(randomBytes(32).toString("hex"), 10);
+}
+
+const LINK_PATH: Record<PasswordTokenPurpose, string> = {
+  RESET: "/redefinir-senha",
+  INVITE: "/redefinir-senha",
+  VERIFY_EMAIL: "/confirmar-email",
+};
 
 @Injectable()
 export class AuthService {
@@ -49,10 +64,40 @@ export class AuthService {
     if (!user) throw new UnauthorizedException("Credenciais inválidas");
     const ok = await bcrypt.compare(dto.senha, user.passwordHash);
     if (!ok) throw new UnauthorizedException("Credenciais inválidas");
+    if (!user.emailVerifiedAt) {
+      throw new ForbiddenException({
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Confirme seu e-mail pelo link que enviamos antes de entrar.",
+      });
+    }
     if (!user.isPlatformAdmin && !user.roles.some((r) => r.clinic.status === "ACTIVE")) {
       throw new UnauthorizedException("Acesso suspenso. Fale com a sua clínica.");
     }
-    return this.issue(user.id);
+    const preferred = dto.clinicSlug
+      ? user.roles.find((r) => r.clinic.slug === dto.clinicSlug)?.clinicId
+      : undefined;
+    return this.issue(user.id, preferred);
+  }
+
+  /** Troca a clínica ativa (seletor do cabeçalho). */
+  async switchClinic(userId: string, clinicId: string) {
+    const role = await this.prisma.userClinicRole.findFirst({
+      where: { userId, clinicId, clinic: { status: "ACTIVE" } },
+    });
+    if (!role) {
+      const account = await this.prisma.user.findUnique({ where: { id: userId }, select: { isPlatformAdmin: true } });
+      const clinic = account?.isPlatformAdmin
+        ? await this.prisma.clinic.findUnique({ where: { id: clinicId }, select: { id: true } })
+        : null;
+      if (!clinic) throw new ForbiddenException("Você não tem acesso a esta clínica");
+      // Acesso do gestor fica no histórico da própria clínica.
+      await this.prisma.auditLog.create({
+        data: { clinicId, userId, action: "PLATFORM_ACCESS", entity: "Clinic", entityId: clinicId },
+      });
+    }
+    const user = await this.buildUser(userId, clinicId);
+    const token = await this.jwt.signAsync({ sub: userId, clinicId: user.clinicId });
+    return { token, user };
   }
 
   /** Troca o refresh token por um novo par (rotação: o antigo deixa de valer). */
@@ -65,7 +110,7 @@ export class AuthService {
       throw new UnauthorizedException("Sessão expirada");
     }
     await this.prisma.refreshToken.delete({ where: { id: row.id } });
-    return this.issue(row.userId);
+    return this.issue(row.userId, dto.clinicId);
   }
 
   async logout(dto: RefreshDto) {
@@ -78,7 +123,7 @@ export class AuthService {
   /** Sempre responde igual, exista ou não o e-mail, para não revelar cadastros. */
   async forgotPassword(dto: ForgotPasswordDto) {
     const user = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
-    if (user) {
+    if (user?.email) {
       const link = await this.createPasswordLink(user.id, "RESET");
       await this.mail.send({
         to: user.email,
@@ -96,12 +141,17 @@ export class AuthService {
     const row = await this.prisma.passwordToken.findUnique({
       where: { tokenHash: hashToken(dto.token) },
     });
-    if (!row || row.usedAt || row.expiresAt <= new Date()) {
+    if (!row || row.usedAt || row.expiresAt <= new Date() || row.purpose === "VERIFY_EMAIL") {
       throw new BadRequestException("Link inválido ou expirado. Peça um novo.");
     }
     const passwordHash = await bcrypt.hash(dto.senha, 10);
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: row.userId } });
     await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: row.userId }, data: { passwordHash } }),
+      // Quem abriu o link recebido por e-mail provou que o e-mail é dele.
+      this.prisma.user.update({
+        where: { id: row.userId },
+        data: { passwordHash, emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
+      }),
       this.prisma.passwordToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
       // Senha nova derruba as sessões abertas em outros aparelhos.
       this.prisma.refreshToken.deleteMany({ where: { userId: row.userId } }),
@@ -125,6 +175,7 @@ export class AuthService {
   /** Convite por e-mail para quem foi cadastrado por outra pessoa definir a senha. */
   async sendInvite(userId: string, clinicName: string) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!user.email) throw new BadRequestException("Cadastre um e-mail para enviar o convite");
     const link = await this.createPasswordLink(userId, "INVITE");
     await this.mail.send({
       to: user.email,
@@ -147,49 +198,142 @@ export class AuthService {
       data: { userId, tokenHash: hashToken(token), purpose, expiresAt: new Date(Date.now() + ttlMs) },
     });
     const appUrl = this.config.get<string>("APP_URL") ?? "http://localhost:5173";
-    return `${appUrl}/redefinir-senha?token=${token}`;
+    return `${appUrl}${LINK_PATH[purpose]}?token=${token}`;
   }
 
+  /** Aviso ao dono da conta de que mais uma clínica passou a atendê-lo. */
+  async notifyNewClinicLink(userId: string, clinicName: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user?.email) return;
+    const appUrl = this.config.get<string>("APP_URL") ?? "http://localhost:5173";
+    await this.mail.send({
+      to: user.email,
+      subject: `${clinicName} adicionou você como paciente`,
+      text:
+        `Olá, ${user.name}.\n\n${clinicName} cadastrou você como paciente e passou a aparecer no seu app ` +
+        `(${appUrl}). Entre com o mesmo e-mail e senha de sempre e escolha a clínica no topo da tela.\n\n` +
+        "Cada clínica só vê o que ela mesma registrou. Se você não reconhece este cadastro, responda este e-mail.",
+    });
+  }
+
+  private async sendVerification(userId: string) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!user.email) return null;
+    const link = await this.createPasswordLink(userId, "VERIFY_EMAIL");
+    await this.mail.send({
+      to: user.email,
+      subject: "Confirme seu e-mail",
+      text:
+        `Olá, ${user.name}.\n\nPara ativar seu acesso, confirme seu e-mail pelo link abaixo ` +
+        `(válido por ${INVITE_TTL_DAYS} dias):\n${link}\n\nSe não foi você, ignore este e-mail.`,
+    });
+    return this.mail.configured ? null : link;
+  }
+
+  /** Link do e-mail de confirmação: ativa a conta e já entra. */
+  async verifyEmail(dto: TokenDto) {
+    const row = await this.prisma.passwordToken.findUnique({ where: { tokenHash: hashToken(dto.token) } });
+    if (!row || row.usedAt || row.expiresAt <= new Date() || row.purpose !== "VERIFY_EMAIL") {
+      throw new BadRequestException("Link inválido ou expirado. Peça um novo na tela de entrada.");
+    }
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } }),
+      this.prisma.passwordToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
+    ]);
+    return this.issue(row.userId);
+  }
+
+  /** Reenvia a confirmação (ou o convite). Responde igual exista ou não a conta. */
+  async resendVerification(dto: ForgotPasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
+    if (user && !user.emailVerifiedAt) {
+      // Autocadastro (aceitou o termo) confirma o e-mail; cadastro da equipe recebe o convite.
+      if (user.consentAt) await this.sendVerification(user.id);
+      else {
+        const role = await this.prisma.userClinicRole.findFirst({
+          where: { userId: user.id },
+          include: { clinic: true },
+          orderBy: { createdAt: "asc" },
+        });
+        await this.sendInvite(user.id, role?.clinic.name ?? "sua clínica");
+      }
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Autocadastro pelo link da clínica. Quem já tem conta (de outra clínica)
+   * entra com a mesma senha e só ganha o vínculo com esta clínica.
+   */
   async registerPatient(dto: RegisterPatientDto) {
     if (!dto.consent) throw new BadRequestException("É necessário aceitar o termo de uso");
     const email = dto.email.toLowerCase();
-    if (await this.prisma.user.findUnique({ where: { email } })) {
-      throw new ConflictException("E-mail já cadastrado");
-    }
     const clinic = await this.prisma.clinic.findFirst({
       where: { slug: dto.clinicSlug, status: "ACTIVE" },
     });
     if (!clinic) throw new BadRequestException("Clínica não encontrada");
-    const passwordHash = await bcrypt.hash(dto.senha, 10);
-    const created = await this.prisma.$transaction(async (tx) => {
-      const u = await tx.user.create({
-        data: { email, name: dto.name, passwordHash, consentAt: new Date() },
+    const cpf = normalizeCpf(dto.cpf) ?? null;
+    const birthDate = dto.birthDate ? new Date(dto.birthDate) : null;
+    const phone = dto.phone?.trim() || null;
+
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing && !(await bcrypt.compare(dto.senha, existing.passwordHash))) {
+      throw new ConflictException({
+        code: "ACCOUNT_EXISTS",
+        message: "Este e-mail já tem conta. Entre com a sua senha atual ou use “Esqueci a senha”.",
       });
-      const profile = await tx.patientProfile.create({
-        data: { userId: u.id, phone: dto.phone },
+    }
+    const name = dto.name?.trim() || existing?.name;
+    if (!name) throw new BadRequestException("Informe seu nome");
+    if (cpf) {
+      const other = await this.prisma.patientChart.findFirst({
+        where: {
+          clinicId: clinic.id,
+          cpf,
+          ...(existing ? { patient: { userId: { not: existing.id } } } : {}),
+        },
+        select: { id: true },
       });
-      await tx.userClinicRole.create({
-        data: { userId: u.id, clinicId: clinic.id, role: "PATIENT" },
-      });
-      await tx.clinicPatient.create({
-        data: { clinicId: clinic.id, patientProfileId: profile.id },
-      });
-      return u;
+      // Pode ser a ficha que a recepção abriu: o acesso vem pelo convite da clínica.
+      if (other) {
+        throw new ConflictException(
+          "Já existe um cadastro com este CPF nesta clínica. Peça à recepção o convite de acesso ao app.",
+        );
+      }
+    }
+
+    const passwordHash = existing ? null : await bcrypt.hash(dto.senha, 10);
+    const userId = await this.prisma.$transaction(async (tx) => {
+      const u =
+        existing ??
+        (await tx.user.create({
+          data: { email, name, passwordHash: passwordHash!, consentAt: new Date() },
+        }));
+      if (existing && !existing.consentAt) {
+        await tx.user.update({ where: { id: existing.id }, data: { consentAt: new Date() } });
+      }
+      await linkPatientToClinic(tx, u.id, clinic.id, { name, phone, birthDate, cpf });
+      return u.id;
     });
-    return this.issue(created.id);
+
+    if (!existing?.emailVerifiedAt) {
+      const verifyLink = await this.sendVerification(userId);
+      return { verificationRequired: true as const, email, verifyLink };
+    }
+    return this.issue(userId, clinic.id);
   }
 
-  async me(userId: string) {
-    return this.buildUser(userId);
+  async me(userId: string, clinicId?: string) {
+    return this.buildUser(userId, clinicId);
   }
 
   /** Sessão nova para quem acabou de se cadastrar (ex.: teste grátis da clínica). */
-  sessionFor(userId: string) {
-    return this.issue(userId);
+  sessionFor(userId: string, clinicId?: string) {
+    return this.issue(userId, clinicId);
   }
 
-  private async issue(userId: string) {
-    const user = await this.buildUser(userId);
+  private async issue(userId: string, preferredClinicId?: string) {
+    const user = await this.buildUser(userId, preferredClinicId);
     const token = await this.jwt.signAsync({ sub: userId, clinicId: user.clinicId });
     const refreshToken = randomBytes(32).toString("hex");
     await this.prisma.refreshToken.create({
@@ -204,19 +348,36 @@ export class AuthService {
     return { token, refreshToken, user };
   }
 
-  private async buildUser(userId: string) {
+  private async buildUser(userId: string, preferredClinicId?: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { roles: { include: { clinic: { include: { subscription: { include: { plan: true } } } } } } },
+      include: {
+        roles: {
+          include: { clinic: { include: { subscription: { include: { plan: true } } } } },
+          orderBy: { createdAt: "asc" },
+        },
+      },
     });
     if (!user) throw new UnauthorizedException();
-    // Clínica ativa: a primeira (não suspensa) em que o usuário tem papel de equipe.
+    // Clínica ativa: a escolhida (seletor ou link da clínica); senão a mais antiga
+    // em que o usuário é da equipe; senão a mais antiga como paciente.
     const usable = user.roles.filter((r) => r.clinic.status === "ACTIVE");
+    const chosen = preferredClinicId ? usable.find((r) => r.clinicId === preferredClinicId) : undefined;
+    // Gestor da plataforma escolhendo uma clínica em que não tem vínculo.
+    const platformClinic =
+      user.isPlatformAdmin && preferredClinicId && !chosen
+        ? await this.prisma.clinic.findUnique({
+            where: { id: preferredClinicId },
+            include: { subscription: { include: { plan: true } } },
+          })
+        : null;
     const staff = usable.find((r) => r.role !== "PATIENT");
-    const active = staff ?? usable[0];
-    const clinicId = active?.clinicId ?? "";
-    const roles = usable.filter((r) => r.clinicId === clinicId).map((r) => r.role);
-    const clinic = active?.clinic;
+    const active = platformClinic ? null : (chosen ?? staff ?? usable[0]);
+    const clinicId = platformClinic?.id ?? active?.clinicId ?? "";
+    const roles: UserClinicRoleType[] = platformClinic
+      ? [...PLATFORM_ROLES]
+      : usable.filter((r) => r.clinicId === clinicId).map((r) => r.role);
+    const clinic = platformClinic ?? active?.clinic;
     const branding = clinicId ? await this.loadBranding(clinicId, clinic) : null;
     return {
       id: user.id,
@@ -239,15 +400,19 @@ export class AuthService {
             trialDaysLeft:
               clinic.subscription?.status === "TRIALING" ? daysLeft(clinic.subscription.trialEndsAt) : null,
             currentPeriodEnd: clinic.subscription?.currentPeriodEnd?.toISOString() ?? null,
-            blocked: !hasAccess(clinic.subscription),
+            // O gestor nunca fica preso na tela de assinatura.
+            blocked: user.isPlatformAdmin ? false : !hasAccess(clinic.subscription),
           }
         : null,
-      /** Todos os vínculos, para quando houver troca de clínica. */
-      memberships: user.roles.map((r) => ({
-        clinicId: r.clinicId,
-        clinicName: r.clinic.name,
-        role: r.role,
-      })),
+      /** Clínicas em que a pessoa tem acesso, para o seletor do cabeçalho. */
+      memberships: platformClinic
+        ? [
+            ...groupMemberships(usable),
+            { clinicId: platformClinic.id, clinicName: platformClinic.name, roles, role: primaryRole(roles) },
+          ]
+        : groupMemberships(usable),
+      /** Gestor dentro de uma clínica em que não é da equipe (acesso de suporte). */
+      platformAccess: Boolean(platformClinic),
     };
   }
 
@@ -263,4 +428,16 @@ export class AuthService {
     }
     return clinic ? clinicSettingsDto(clinic) : null;
   }
+}
+
+function groupMemberships(
+  roles: Array<{ clinicId: string; role: UserClinicRoleType; clinic: { name: string } }>,
+) {
+  const byClinic = new Map<string, { clinicId: string; clinicName: string; roles: UserClinicRoleType[] }>();
+  for (const r of roles) {
+    const entry = byClinic.get(r.clinicId) ?? { clinicId: r.clinicId, clinicName: r.clinic.name, roles: [] };
+    entry.roles.push(r.role);
+    byClinic.set(r.clinicId, entry);
+  }
+  return [...byClinic.values()].map((m) => ({ ...m, role: primaryRole(m.roles) }));
 }

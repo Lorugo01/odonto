@@ -49,6 +49,7 @@ async function main() {
       email: "admin@sorriso.com",
       name: "Ana Admin",
       passwordHash,
+      emailVerifiedAt: new Date(),
     },
   });
   // A administradora da clínica não administra a plataforma.
@@ -62,6 +63,7 @@ async function main() {
       email: "plataforma@odonto.app",
       name: "Administração da Plataforma",
       passwordHash,
+      emailVerifiedAt: new Date(),
       isPlatformAdmin: true,
     },
   });
@@ -73,6 +75,7 @@ async function main() {
       email: "dentista@sorriso.com",
       name: "Dr. Carlos Mendes",
       passwordHash,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -83,6 +86,7 @@ async function main() {
       email: "recepcao@sorriso.com",
       name: "Marina Recepção",
       passwordHash,
+      emailVerifiedAt: new Date(),
     },
   });
 
@@ -93,6 +97,7 @@ async function main() {
       email: "paciente@email.com",
       name: "João Paciente",
       passwordHash,
+      emailVerifiedAt: new Date(),
       consentAt: new Date(),
     },
   });
@@ -305,6 +310,7 @@ async function main() {
       email: "helena.costa@email.com",
       name: "Helena Costa",
       passwordHash,
+      emailVerifiedAt: new Date(),
       consentAt: new Date(),
     },
   });

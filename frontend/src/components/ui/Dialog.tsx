@@ -14,6 +14,7 @@ export function Dialog({
   footer,
   onClose,
   wide = false,
+  size,
 }: {
   open: boolean;
   title: string;
@@ -23,6 +24,8 @@ export function Dialog({
   footer?: ReactNode;
   onClose: () => void;
   wide?: boolean;
+  /** "xl": largura de folha A4 (prévia de documento). */
+  size?: "xl";
 }) {
   useEffect(() => {
     if (!open) return;
@@ -47,7 +50,7 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         className={`relative flex max-h-[90vh] w-full flex-col overflow-hidden animate-fade-in rounded-2xl border border-line bg-surface shadow-pop ${
-          wide ? "max-w-2xl" : "max-w-sm"
+          size === "xl" ? "max-w-4xl" : wide ? "max-w-2xl" : "max-w-sm"
         }`}
       >
         <div className="flex shrink-0 items-start justify-between gap-3 p-5 pb-3">

@@ -132,7 +132,7 @@ export class PlatformService {
     ]);
 
     // Um usuário pode acumular papéis: agrupa por pessoa.
-    const people = new Map<string, { id: string; name: string; email: string; roles: string[]; invitePending: boolean }>();
+    const people = new Map<string, { id: string; name: string; email: string | null; roles: string[]; invitePending: boolean }>();
     for (const r of team) {
       const p = people.get(r.userId) ?? {
         id: r.user.id,

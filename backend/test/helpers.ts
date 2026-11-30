@@ -44,7 +44,7 @@ export async function disconnect() {
 }
 
 function authUser(
-  user: { id: string; email: string; name: string },
+  user: { id: string; email: string | null; name: string },
   clinic: { id: string; name: string },
   roles: UserClinicRoleType[],
 ): AuthUser {

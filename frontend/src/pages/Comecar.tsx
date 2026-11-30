@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { Logo } from "../components/brand/Logo";
 import { api } from "../services/api";
 import { useAuthStore } from "../store/auth";
@@ -110,7 +110,10 @@ export default function Comecar() {
       <main className="app-canvas flex flex-1 items-center justify-center p-4 sm:p-8">
         <form onSubmit={submit} className="w-full max-w-md rounded-2xl border border-line/80 bg-surface p-6 shadow-lift sm:p-8">
           <h2 className="text-xl font-bold text-ink">Crie a conta da sua clínica</h2>
-          <p className="mb-5 text-sm text-ink-muted">Leva menos de 2 minutos.</p>
+          <p className="mb-5 text-sm text-ink-muted">
+            Leva menos de 2 minutos. Já usa o MeuOdonto (como paciente ou em outra clínica)? Use o mesmo e-mail e a
+            mesma senha: a clínica nova fica na sua conta.
+          </p>
           <div className="flex flex-col gap-4">
             <Field label="Nome da clínica ou consultório">
               <Input required maxLength={80} value={form.clinicName} onChange={(e) => set("clinicName", e.target.value)} placeholder="Ex.: Clínica Sorriso Feliz" />
@@ -126,7 +129,7 @@ export default function Comecar() {
                 <Input inputMode="tel" value={maskPhone(form.phone)} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" />
               </Field>
             </div>
-            <Field label="Senha" hint="Pelo menos 8 caracteres.">
+            <Field label="Senha" hint="Pelo menos 8 caracteres. Se o e-mail já tem conta, a senha dela.">
               <Input required type="password" value={form.senha} onChange={(e) => set("senha", e.target.value)} autoComplete="new-password" />
             </Field>
 
@@ -135,9 +138,18 @@ export default function Comecar() {
               Eu também atendo como dentista
             </label>
             {form.isDentist ? (
-              <Field label="CRO (opcional, sai nas receitas)">
+              <Field label="CRO" hint="Sai nas receitas e atestados.">
                 <Input maxLength={20} value={form.cro} onChange={(e) => set("cro", e.target.value)} placeholder="Ex.: SP-12345" />
               </Field>
+            ) : null}
+            {!form.isDentist || !form.cro.trim() ? (
+              <p className="-mt-2 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-ink">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0 text-warning" />
+                <span>
+                  Receita e atestado só podem ser emitidos por dentista com CRO cadastrado. Dá para informar depois, em
+                  Equipe — agenda, ficha e financeiro funcionam sem ele.
+                </span>
+              </p>
             ) : null}
 
             <label className="flex items-start gap-2 text-sm text-ink-muted">

@@ -87,8 +87,15 @@ export class SignupService {
 
   async signup(dto: SignupDto) {
     const email = dto.email.trim().toLowerCase();
-    if (await this.prisma.user.findUnique({ where: { email } })) {
-      throw new ConflictException("Este e-mail já tem cadastro. Entre com sua senha ou use \"Esqueci minha senha\".");
+    // Quem já tem conta (paciente, dentista de outra clínica) cria a clínica com
+    // a mesma conta, confirmando a senha atual.
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing && !(await bcrypt.compare(dto.senha, existing.passwordHash))) {
+      throw new ConflictException({
+        code: "ACCOUNT_EXISTS",
+        message:
+          "Este e-mail já tem conta. Use a mesma senha da sua conta para criar a clínica com ela, ou “Esqueci minha senha”.",
+      });
     }
     const isDentist = dto.isDentist !== false;
     const cro = dto.cro?.trim() ?? "";
@@ -98,7 +105,13 @@ export class SignupService {
     if (await this.prisma.clinic.findUnique({ where: { slug } })) {
       slug = `${slug}-${randomBytes(2).toString("hex")}`;
     }
-    const passwordHash = await bcrypt.hash(dto.senha, 10);
+    if (existing && !existing.emailVerifiedAt) {
+      throw new ConflictException({
+        code: "EMAIL_NOT_VERIFIED",
+        message: "Confirme o e-mail da sua conta (link enviado no cadastro) antes de criar a clínica com ela.",
+      });
+    }
+    const passwordHash = existing ? null : await bcrypt.hash(dto.senha, 10);
     const trialEndsAt = new Date(Date.now() + TRIAL_DAYS * 86_400_000);
 
     const user = await this.prisma.$transaction(async (tx) => {
@@ -111,9 +124,12 @@ export class SignupService {
           subscription: { create: { status: "TRIALING", trialEndsAt, billingEmail: email } },
         },
       });
-      const u = await tx.user.create({
-        data: { email, name: dto.name.trim(), passwordHash, consentAt: new Date() },
-      });
+      const u =
+        existing ??
+        (await tx.user.create({
+          // Quem cria a clínica entra na hora; o e-mail de boas-vindas vai para este endereço.
+          data: { email, name: dto.name.trim(), passwordHash: passwordHash!, consentAt: new Date(), emailVerifiedAt: new Date() },
+        }));
       await tx.userClinicRole.create({ data: { userId: u.id, clinicId: clinic.id, role: "CLINIC_ADMIN" } });
       if (isDentist) {
         await tx.userClinicRole.create({ data: { userId: u.id, clinicId: clinic.id, role: "DENTIST" } });
@@ -128,8 +144,9 @@ export class SignupService {
       await tx.auditLog.create({
         data: { clinicId: clinic.id, userId: u.id, action: "SIGNUP", entity: "Clinic", entityId: clinic.id },
       });
-      return u;
+      return { ...u, clinicId: clinic.id };
     });
+    const clinicId = user.clinicId;
 
     const appUrl = process.env.APP_URL ?? "http://localhost:5173";
     await this.mail
@@ -148,6 +165,6 @@ export class SignupService {
       })
       .catch(() => undefined);
 
-    return this.auth.sessionFor(user.id);
+    return this.auth.sessionFor(user.id, clinicId);
   }
 }

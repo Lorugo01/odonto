@@ -8,8 +8,7 @@ import { Prisma, TreatmentPlanItemStatus, TreatmentPlanStatus } from "@prisma/cl
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { can, isPatientOnly, isStaff } from "../../common/utils/permissions.util";
-import { loadClinicBranding, clinicSettingsDto } from "../clinic/clinic.util";
-import { DOCUMENT_TEMPLATES, IssueContext } from "../documents/documents.templates";
+import { createIssuedDocument } from "../documents/document-issue";
 import { resolveTreatment } from "../treatments/treatments.util";
 import {
   CreateTreatmentPlanDto,
@@ -19,6 +18,7 @@ import {
   PatchTreatmentPlanItemDto,
   TreatmentPlanItemInputDto,
 } from "./dto/treatment-plans.dto";
+import { identityAt, identityCharts } from "../patients/patient-identity";
 
 const EDITABLE: TreatmentPlanStatus[] = ["DRAFT", "REJECTED"];
 const VISIBLE_TO_PATIENT: TreatmentPlanStatus[] = [
@@ -35,7 +35,7 @@ const FDI = /^(1[1-8]|2[1-8]|3[1-8]|4[1-8]|5[1-5]|6[1-5]|7[1-5]|8[1-5])$/;
 const includeRelations = {
   professional: { include: { user: { select: { name: true } } } },
   author: { select: { name: true } },
-  patient: { include: { user: { select: { name: true } } } },
+  patient: { include: { user: { select: { name: true } }, charts: identityCharts } },
   items: { orderBy: { sortOrder: "asc" as const } },
 } as const;
 
@@ -385,23 +385,11 @@ export class TreatmentPlansService {
     };
   }
 
+  /**
+   * Guarda a folha do orçamento enviado. Assina o dentista responsável pelo
+   * plano (com o CRO dele), mesmo quando quem enviou foi outra pessoa.
+   */
   private async issueBudgetDocument(user: AuthUser, plan: PlanRow) {
-    const template = DOCUMENT_TEMPLATES.ORCAMENTO;
-    const [branding, professional] = await Promise.all([
-      this.loadLetterhead(user.clinicId),
-      this.prisma.professional.findUnique({
-        where: { id: plan.professionalId },
-        select: { cro: true },
-      }),
-    ]);
-    const ctx: IssueContext = {
-      patientName: plan.patient.user.name,
-      patientBirthDate: null,
-      clinicName: branding.name,
-      authorName: plan.author.name,
-      authorCro: professional?.cro ?? null,
-      timezone: branding.timezone,
-    };
     const fields = {
       paymentPlan: plan.paymentPlan,
       insuranceName: plan.insuranceName,
@@ -416,39 +404,15 @@ export class TreatmentPlansService {
         totalCents: item.totalCents,
       })),
     };
-    const title = template.title(fields, ctx);
-    const content = template.render(fields, ctx);
-    await this.prisma.document.create({
-      data: {
-        clinicId: user.clinicId,
-        patientProfileId: plan.patientProfileId,
-        authorUserId: user.userId,
-        title,
-        type: "ORCAMENTO",
-        content,
-        data: {
-          fields,
-          treatmentPlanId: plan.id,
-          letterhead: {
-            clinicName: branding.name,
-            authorName: ctx.authorName,
-            authorCro: ctx.authorCro,
-            patientName: ctx.patientName,
-          },
-        } as Prisma.InputJsonValue,
-      },
+    await createIssuedDocument(this.prisma, {
+      clinicId: user.clinicId,
+      patientProfileId: plan.patientProfileId,
+      type: "ORCAMENTO",
+      fields,
+      authorUserId: user.userId,
+      professionalId: plan.professionalId,
+      extraData: { treatmentPlanId: plan.id },
     });
-  }
-
-  private async loadLetterhead(clinicId: string) {
-    try {
-      const row = await loadClinicBranding(this.prisma, { id: clinicId });
-      if (row) return row;
-    } catch {
-      /* ignore */
-    }
-    const clinic = await this.prisma.clinic.findUniqueOrThrow({ where: { id: clinicId } });
-    return clinicSettingsDto(clinic);
   }
 
   private async findInClinic(id: string) {
@@ -534,7 +498,7 @@ export class TreatmentPlansService {
     return {
       id: row.id,
       patientProfileId: row.patientProfileId,
-      patientName: row.patient.user.name,
+      patientName: identityAt(row.patient, row.clinicId).name,
       professional: { id: row.professionalId, name: row.professional.user.name },
       authorName: row.author.name,
       paymentPlan: row.paymentPlan,

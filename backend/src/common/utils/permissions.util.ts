@@ -17,6 +17,9 @@ export function primaryRole(roles: Role[]): Role {
 }
 
 /** O usuário acumula algum dos papéis informados na clínica ativa. */
+/** Papéis do gestor da plataforma quando entra numa clínica em que não tem vínculo. */
+export const PLATFORM_ROLES = ["CLINIC_ADMIN"] as const satisfies readonly Role[];
+
 export function hasRole(user: AuthUser, ...roles: Role[]): boolean {
   return roles.some((role) => user.roles.includes(role));
 }

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -45,10 +45,12 @@ import {
   useToast,
   Badge,
 } from "../components/ui";
+import { PatientAccess } from "../components/paciente/AccessBadge";
+import { PatientAccessControl } from "../components/paciente/PatientAccessControl";
 
 type Chart = {
   name: string;
-  email: string;
+  email: string | null;
   birthDate: string | null;
   chartNumber: string | null;
   cpf: string | null;
@@ -89,6 +91,7 @@ type PatientAppointment = {
 };
 
 type Tab = "ficha" | "tratamentos" | "evolucao" | "documentos" | "arquivos" | "financeiro" | "historico";
+const TABS: Tab[] = ["ficha", "tratamentos", "evolucao", "documentos", "arquivos", "financeiro", "historico"];
 
 const emptyChart: Chart = {
   name: "",
@@ -135,6 +138,9 @@ const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeS
 
 export default function PacienteDetalhe() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get("aba");
+  const openIssue = searchParams.get("emitir") === "1";
   const toast = useToast();
   const user = useAuthStore((s) => s.user);
   const showNotes = canSeeClinicalNotes(user);
@@ -145,8 +151,11 @@ export default function PacienteDetalhe() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>("ficha");
+  const [tab, setTab] = useState<Tab>(
+    TABS.includes(tabParam as Tab) ? (tabParam as Tab) : "ficha",
+  );
   const [patientStatus, setPatientStatus] = useState<string>("ACTIVE");
+  const [access, setAccess] = useState<PatientAccess | undefined>(undefined);
   const [planDraft, setPlanDraft] = useState<PlanDraft | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   /** Última versão salva, para detectar alterações pendentes. */
@@ -187,7 +196,7 @@ export default function PacienteDetalhe() {
 
   async function load() {
     const res = await api.get<{
-      patient: { status?: string };
+      patient: { status?: string; access?: PatientAccess };
       chart: Chart;
       appointments: PatientAppointment[];
     }>(`/patients/${id}`);
@@ -195,6 +204,7 @@ export default function PacienteDetalhe() {
     savedRef.current = JSON.stringify(loaded);
     setChart(loaded);
     setPatientStatus(res.data.patient?.status ?? "ACTIVE");
+    setAccess(res.data.patient?.access);
     setAppointments(res.data.appointments ?? []);
   }
 
@@ -265,6 +275,20 @@ export default function PacienteDetalhe() {
             <h2 className="truncate text-lg font-bold text-ink">{chart.name || "Paciente"}</h2>
             {patientStatus === "ARCHIVED" ? <Badge>Arquivado</Badge> : null}
             {isMinor ? <Badge tone="primary">Menor de idade</Badge> : null}
+            {id ? (
+              <PatientAccessControl
+                patientId={id}
+                access={access}
+                email={chart.email}
+                onChange={(next) => {
+                  setAccess(next.access);
+                  // E-mail não faz parte do que "Salvar" envia: atualiza também a referência salva.
+                  setChart((c) => ({ ...c, email: next.email }));
+                  const saved = JSON.parse(savedRef.current || "{}");
+                  savedRef.current = JSON.stringify({ ...saved, email: next.email });
+                }}
+              />
+            ) : null}
           </div>
           <p className="text-xs text-ink-muted">
             {[
@@ -341,6 +365,9 @@ export default function PacienteDetalhe() {
         <PatientDocuments
           patientProfileId={id}
           appointments={appointments}
+          patientName={chart.name}
+          patientPhone={chart.phoneMobile}
+          autoOpenIssue={openIssue}
           allergies={{
             antibiotic: chart.allergyAntibiotic,
             anesthetic: chart.allergyAnesthetic,
@@ -435,7 +462,7 @@ export default function PacienteDetalhe() {
                 />
               </Field>
               <Field label="E-mail">
-                <Input value={chart.email} disabled />
+                <Input value={chart.email ?? ""} placeholder="Sem e-mail (use “Convidar para o app”)" disabled />
               </Field>
               <Field label="Endereço" className="sm:col-span-2 lg:col-span-3">
                 <Input

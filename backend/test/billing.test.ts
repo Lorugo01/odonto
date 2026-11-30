@@ -79,10 +79,16 @@ describe("cadastro, assinatura e webhook", () => {
     assert.equal(clinic.subscription?.status, "TRIALING");
     assert.ok(clinic.subscription!.trialEndsAt! > new Date(Date.now() + 13 * DAY));
     assert.ok(clinic.services.length >= 3);
+    // Mesmo e-mail com senha errada: recusado.
     await rejectsWith(
-      signup.signup({ clinicName: "X", name: "Y", email, senha: "senha-forte", acceptTerms: true }),
+      signup.signup({ clinicName: "X", name: "Y", email, senha: "senha-errada", acceptTerms: true }),
       409,
     );
+    // Com a senha da conta: segunda clínica na mesma conta, sem duplicar o usuário.
+    await signup.signup({ clinicName: "Segunda Clínica", name: "Y", email, senha: "senha-forte", acceptTerms: true });
+    const again = await prisma().user.findUniqueOrThrow({ where: { email }, include: { roles: true } });
+    assert.equal(sessions[1], user.id);
+    assert.equal(new Set(again.roles.map((r) => r.clinicId)).size, 2);
   });
 
   test("assina em modo simulado, paga e libera; evento repetido não soma de novo", async () => {

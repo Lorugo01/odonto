@@ -12,6 +12,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { MailService } from "../mail/mail.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { hashToken } from "../auth/auth.service";
+import { identityAt, identityCharts } from "../patients/patient-identity";
 
 /** O lembrete sai quando faltam até 24 h e pelo menos 1 h para a consulta. */
 const WINDOW_MAX_MS = 24 * 3_600_000;
@@ -22,18 +23,29 @@ const appointmentInclude = {
   clinic: true,
   service: { select: { name: true } },
   professional: { include: { user: { select: { name: true } } } },
-  patient: { include: { user: { select: { name: true, email: true } } } },
+  patient: { include: { user: { select: { name: true, email: true } }, charts: identityCharts } },
 } as const;
 
 type ReminderAppointment = {
   id: string;
   startsAt: Date;
   status: string;
+  clinicId: string;
   clinic: { name: string; timezone: string; address: string | null; phone: string | null };
   service: { name: string };
   professional: { user: { name: string } };
-  patient: { phone: string | null; user: { name: string; email: string } };
+  patient: {
+    phone: string | null;
+    birthDate: Date | null;
+    user: { name: string; email: string | null };
+    charts: Array<{ clinicId: string; name: string | null; birthDate: Date | null; phoneMobile: string | null }>;
+  };
 };
+
+/** Nome e celular como a clínica da consulta cadastrou. */
+function patientOf(a: ReminderAppointment) {
+  return identityAt(a.patient, a.clinicId);
+}
 
 /**
  * Lembrete de consulta com link "confirmar / não poderei ir".
@@ -80,6 +92,8 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
             lte: new Date(now.getTime() + WINDOW_MAX_MS),
           },
           clinic: { status: "ACTIVE", remindersEnabled: true },
+          // Paciente cadastrado sem e-mail não recebe lembrete automático.
+          patient: { user: { email: { not: null } } },
         },
         include: appointmentInclude,
         take: 200,
@@ -119,7 +133,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
   async sendNow(user: AuthUser, appointmentId: string, channel: "email" | "whatsapp") {
     const a = await this.prisma.appointment.findFirst({
       where: { id: appointmentId, clinicId: user.clinicId, deletedAt: null },
-      include: { ...appointmentInclude, patient: { include: { user: { select: { name: true, email: true } }, charts: { where: { clinicId: user.clinicId }, select: { phoneMobile: true } } } } },
+      include: appointmentInclude,
     });
     if (!a) throw new NotFoundException("Consulta não encontrada");
     if (!["SCHEDULED", "CONFIRMED", "REQUESTED"].includes(a.status)) {
@@ -145,11 +159,12 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
     });
 
     if (channel === "email") {
+      if (!a.patient.user.email) throw new BadRequestException("Paciente sem e-mail cadastrado. Use o WhatsApp.");
       await this.sendEmail(a, token);
       return { channel, sent: true, mailConfigured: this.mail.configured };
     }
 
-    const phone = whatsappNumber(a.patient.charts[0]?.phoneMobile ?? a.patient.phone);
+    const phone = whatsappNumber(patientOf(a).phone);
     const text = this.messageText(a, token, true);
     return {
       channel,
@@ -173,7 +188,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
       timezone: a.clinic.timezone,
       professionalName: a.professional.user.name,
       serviceName: a.service.name,
-      patientFirstName: a.patient.user.name.split(" ")[0],
+      patientFirstName: patientOf(a).name.split(" ")[0],
       canAnswer: this.canAnswer(a),
     };
   }
@@ -230,7 +245,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
   }
 
   private messageText(a: ReminderAppointment, token: string, short = false) {
-    const first = a.patient.user.name.split(" ")[0];
+    const first = patientOf(a).name.split(" ")[0];
     const lines = [
       `Olá, ${first}! Lembrete da sua consulta na ${a.clinic.name}:`,
       `${this.when(a)} — ${a.service.name} com ${a.professional.user.name}.`,
@@ -248,6 +263,7 @@ export class RemindersService implements OnModuleInit, OnModuleDestroy {
     ]
       .filter((l, i, arr) => l !== "" || i < arr.length - 1)
       .join("\n");
+    if (!a.patient.user.email) return;
     await this.mail.send({
       to: a.patient.user.email,
       subject: `Lembrete: consulta ${this.when(a)}`,

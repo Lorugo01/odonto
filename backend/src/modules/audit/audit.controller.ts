@@ -5,6 +5,7 @@ import { RolesGuard } from "../../common/guards/roles.guard";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { AuthUser, CurrentUser } from "../../common/decorators/current-user.decorator";
 import { PrismaService } from "../../prisma/prisma.service";
+import { identityAt, identityCharts } from "../patients/patient-identity";
 
 const PAGE_SIZE = 50;
 
@@ -41,10 +42,16 @@ export class AuditController {
     const patients = patientIds.length
       ? await this.prisma.patientProfile.findMany({
           where: { id: { in: patientIds } },
-          select: { id: true, user: { select: { name: true } } },
+          select: {
+            id: true,
+            phone: true,
+            birthDate: true,
+            user: { select: { name: true } },
+            charts: identityCharts,
+          },
         })
       : [];
-    const patientName = new Map(patients.map((p) => [p.id, p.user.name]));
+    const patientName = new Map(patients.map((p) => [p.id, identityAt(p, user.clinicId).name]));
 
     const entities = await this.prisma.auditLog.findMany({
       where: { clinicId: user.clinicId },

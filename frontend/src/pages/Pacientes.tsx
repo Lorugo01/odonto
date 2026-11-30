@@ -16,6 +16,7 @@ import { useAuthStore } from "../store/auth";
 import { hasRole } from "../types";
 import { btn } from "../utils/buttonStyles";
 import { ageFrom, formatCpf, maskCpf, maskPhone } from "../utils/patient";
+import { AccessBadge, PatientAccess } from "../components/paciente/AccessBadge";
 import {
   Card,
   CardHeader,
@@ -38,9 +39,10 @@ import {
 type Patient = {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   birthDate: string | null;
+  access?: PatientAccess;
   cpf: string | null;
   chartNumber: string | null;
   insurance: string | null;
@@ -57,7 +59,16 @@ const dateFmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
 const dateTimeFmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const SIX_MONTHS = 1000 * 60 * 60 * 24 * 182;
 
-const emptyForm = { name: "", email: "", phone: "", cpf: "", birthDate: "" };
+const emptyForm = { name: "", email: "", phone: "", cpf: "", birthDate: "", guardianName: "", guardianPhone: "" };
+
+type Created = {
+  id: string;
+  name: string;
+  email: string | null;
+  access: PatientAccess;
+  linkedExisting: boolean;
+  inviteLink: string | null;
+};
 
 function normalize(text: string) {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -109,6 +120,9 @@ export default function Pacientes() {
   const [error, setError] = useState("");
   const [toggle, setToggle] = useState<Patient | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [lastCreated, setLastCreated] = useState<Created | null>(null);
+  const formAge = ageFrom(form.birthDate);
+  const isMinor = formAge !== null && formAge < 18;
 
   async function load(which = status) {
     const { data } = await api.get<Patient[]>(`/patients?status=${which}`);
@@ -138,7 +152,7 @@ export default function Pacientes() {
       if (!q) return true;
       return (
         normalize(p.name).includes(q) ||
-        p.email.toLowerCase().includes(q) ||
+        (p.email ?? "").toLowerCase().includes(q) ||
         (p.chartNumber ?? "").toLowerCase() === q ||
         (digits.length >= 3 &&
           ((p.phone ?? "").replace(/\D/g, "").includes(digits) || (p.cpf ?? "").includes(digits)))
@@ -156,18 +170,27 @@ export default function Pacientes() {
     e.preventDefault();
     setSaving(true);
     try {
-      // A senha inicial é definida pelo backend; o cliente não trafega credencial.
-      await api.post("/patients", {
+      // Não há senha: com e-mail, o paciente recebe o convite para criar a dele.
+      const { data } = await api.post<Created>("/patients", {
         name: form.name,
-        email: form.email,
+        email: form.email.trim() || undefined,
         phone: form.phone || undefined,
         cpf: form.cpf || undefined,
         birthDate: form.birthDate || undefined,
+        guardianName: isMinor ? form.guardianName.trim() || undefined : undefined,
+        guardianPhone: isMinor ? form.guardianPhone || undefined : undefined,
       });
       setForm(emptyForm);
+      setLastCreated(data);
       if (status === "ACTIVE") await load();
       else setStatus("ACTIVE");
-      toast.success("Paciente cadastrado.");
+      toast.success(
+        data.linkedExisting
+          ? "Paciente já usava o app em outra clínica: vínculo criado e aviso enviado por e-mail."
+          : data.access === "NO_EMAIL"
+            ? "Paciente cadastrado (sem acesso ao app)."
+            : `Paciente cadastrado. Convite enviado para ${data.email}.`,
+      );
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Não foi possível cadastrar o paciente");
     } finally {
@@ -198,7 +221,7 @@ export default function Pacientes() {
       <Card>
         <CardHeader
           title="Novo paciente"
-          subtitle="O cadastro já cria a ficha clínica em branco."
+          subtitle="Com e-mail, o paciente recebe um convite para criar a senha do app. Sem e-mail, o atendimento segue normal."
           icon={<UserPlus size={18} />}
         />
         <form onSubmit={create} className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -211,13 +234,12 @@ export default function Pacientes() {
               minLength={2}
             />
           </Field>
-          <Field label="E-mail">
+          <Field label="E-mail (opcional)">
             <Input
               type="email"
               value={form.email}
               onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
               placeholder="paciente@email.com"
-              required
             />
           </Field>
           <Field label="Celular">
@@ -242,7 +264,35 @@ export default function Pacientes() {
               onChange={(e) => setForm((f) => ({ ...f, birthDate: e.target.value }))}
             />
           </Field>
-          <div className="sm:col-span-2 lg:col-span-6 flex justify-end">
+          {isMinor ? (
+            <>
+              <Field label="Responsável legal" className="lg:col-span-3" hint={`Paciente com ${formAge} anos.`}>
+                <Input
+                  value={form.guardianName}
+                  onChange={(e) => setForm((f) => ({ ...f, guardianName: e.target.value }))}
+                  placeholder="Nome do pai, mãe ou responsável"
+                  required
+                  minLength={2}
+                />
+              </Field>
+              <Field label="Celular do responsável" className="lg:col-span-3">
+                <Input
+                  value={form.guardianPhone}
+                  onChange={(e) => setForm((f) => ({ ...f, guardianPhone: maskPhone(e.target.value) }))}
+                  placeholder="(11) 90000-0000"
+                />
+              </Field>
+            </>
+          ) : null}
+          <div className="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center justify-end gap-3">
+            {lastCreated?.inviteLink ? (
+              <p className="mr-auto min-w-0 break-all text-xs text-ink-muted">
+                Sem e-mail configurado (teste): link do convite de {lastCreated.name}:{" "}
+                <a href={lastCreated.inviteLink} target="_blank" rel="noreferrer" className="text-primary underline">
+                  {lastCreated.inviteLink}
+                </a>
+              </p>
+            ) : null}
             <button className={btn.primary} disabled={saving}>
               {saving ? (
                 <>
@@ -381,7 +431,10 @@ export default function Pacientes() {
                           </span>
                         ) : null}
                       </div>
-                      <div className="text-xs text-ink-muted">{p.email}</div>
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                        {p.email ? <span>{p.email}</span> : null}
+                        <AccessBadge access={p.access} />
+                      </div>
                     </TD>
                     <TD className="hidden whitespace-nowrap text-ink-muted md:table-cell">
                       {age === null ? "—" : `${age} anos`}

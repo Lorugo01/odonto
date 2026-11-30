@@ -1,6 +1,7 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, Lock, Mail } from "lucide-react";
+import { isAxiosError } from "axios";
+import { Loader2, Lock, Mail, MailCheck } from "lucide-react";
 import { api } from "../services/api";
 import { useAuthStore } from "../store/auth";
 import { Usuario, homePath } from "../types";
@@ -19,20 +20,35 @@ export default function Login() {
   const [senha, setSenha] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  /** Conta criada pelo autocadastro que ainda não confirmou o e-mail. */
+  const [unverified, setUnverified] = useState(false);
+  const [resent, setResent] = useState(false);
+
+  async function resend() {
+    await api.post("/auth/resend-verification", { email }).catch(() => undefined);
+    setResent(true);
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    setUnverified(false);
+    setResent(false);
     setLoading(true);
     try {
       const { data } = await api.post<{ token: string; refreshToken: string; user: Usuario }>("/auth/login", {
         email,
         senha,
+        // Entrou pelo link de uma clínica: abre nela, mesmo tendo outras.
+        clinicSlug: publicClinic?.slug || undefined,
       });
       setCredentials(data);
       if (data.user.clinic?.slug) rememberClinicSlug(data.user.clinic.slug);
       navigate(homePath(data.user), { replace: true });
     } catch (err: unknown) {
+      if (isAxiosError(err) && (err.response?.data as { code?: string } | undefined)?.code === "EMAIL_NOT_VERIFIED") {
+        setUnverified(true);
+      }
       setError(err instanceof Error ? err.message : "Falha no login");
     } finally {
       setLoading(false);
@@ -120,6 +136,22 @@ export default function Login() {
           </Link>
 
           {error ? <ErrorState message={error} /> : null}
+          {unverified ? (
+            resent ? (
+              <p className="-mt-2 flex items-center gap-1.5 text-xs text-success">
+                <MailCheck size={14} />
+                Se o e-mail estiver cadastrado, um novo link foi enviado.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void resend()}
+                className="-mt-2 self-start text-xs font-medium text-primary hover:text-primary-hover"
+              >
+                Reenviar e-mail de confirmação
+              </button>
+            )
+          ) : null}
 
           <button type="submit" disabled={loading} className={`${btn.primaryLg} w-full`}>
             {loading ? (

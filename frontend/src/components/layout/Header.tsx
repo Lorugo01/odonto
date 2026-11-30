@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { KeyRound, LogOut, Menu } from "lucide-react";
 import { signOut } from "../../services/api";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
+import { ClinicSwitcher } from "./ClinicSwitcher";
 import { useAuthStore } from "../../store/auth";
 import { roleLabel } from "../../types";
 
@@ -48,6 +49,7 @@ export function Header({
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <ClinicSwitcher className="hidden lg:flex" />
         <div className="hidden text-right sm:block">
           <div className="text-sm font-semibold text-ink">{user?.name}</div>
           <div className="text-xs text-ink-muted">

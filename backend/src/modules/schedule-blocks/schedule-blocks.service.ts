@@ -9,6 +9,7 @@ import { IsISO8601, IsOptional, IsString, MaxLength, MinLength } from "class-val
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
 import { can } from "../../common/utils/permissions.util";
+import { identityAt, identityCharts } from "../patients/patient-identity";
 
 const ACTIVE: AppointmentStatus[] = ["REQUESTED", "SCHEDULED", "CONFIRMED"];
 const MAX_DAYS = 90;
@@ -106,7 +107,7 @@ export class ScheduleBlocksService {
         endsAt: { gt: startsAt },
         ...(created.professionalId ? { professionalId: created.professionalId } : {}),
       },
-      include: { patient: { include: { user: { select: { name: true } } } } },
+      include: { patient: { include: { user: { select: { name: true } }, charts: identityCharts } } },
       orderBy: { startsAt: "asc" },
     });
     await this.audit(user, "CREATE", created.id);
@@ -115,7 +116,7 @@ export class ScheduleBlocksService {
       conflicts: conflicts.map((a) => ({
         id: a.id,
         startsAt: a.startsAt.toISOString(),
-        patientName: a.patient.user.name,
+        patientName: identityAt(a.patient, a.clinicId).name,
       })),
     };
   }

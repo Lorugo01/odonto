@@ -21,12 +21,13 @@ import {
   PayReceivableDto,
   UpdateReceivableDto,
 } from "./dto/finance.dto";
+import { identityAt, identityCharts } from "../patients/patient-identity";
 
 /** Orçamentos que já geram cobrança. */
 const BILLABLE: TreatmentPlanStatus[] = ["APPROVED", "IN_PROGRESS", "COMPLETED"];
 
 const include = {
-  patient: { include: { user: { select: { name: true } } } },
+  patient: { include: { user: { select: { name: true } }, charts: identityCharts } },
   receivedBy: { select: { name: true } },
 } as const;
 
@@ -350,7 +351,7 @@ function map(r: Row) {
   const today = startOfDay(new Date());
   return {
     id: r.id,
-    patient: { id: r.patientProfileId, name: r.patient.user.name },
+    patient: { id: r.patientProfileId, name: identityAt(r.patient, r.clinicId).name },
     treatmentPlanId: r.treatmentPlanId,
     description: r.description,
     installment: r.installment,

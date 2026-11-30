@@ -10,6 +10,7 @@ import {
   normalizeBrandColor,
 } from "../utils/brand";
 import { ClinicMark } from "../components/brand/ClinicMark";
+import { ClinicSignupLink } from "../components/clinic/ClinicSignupLink";
 import { Card, CardHeader, ErrorState, Field, Input, Textarea, useToast } from "../components/ui";
 
 const PRESETS = ["#0D9488", "#0F766E", "#2563EB", "#4F46E5", "#DB2777", "#D97706", "#059669", "#1E3A5F"];
@@ -27,6 +28,7 @@ const emptyForm: ClinicBranding = {
   phone: null,
   email: null,
   address: null,
+  city: null,
   website: null,
   logoUrl: null,
   primaryColor: "#0D9488",
@@ -118,6 +120,7 @@ export default function Configuracoes() {
         phone: form.phone,
         email: form.email,
         address: form.address,
+        city: form.city,
         website: form.website,
         logoUrl: form.logoUrl,
         primaryColor: normalizeBrandColor(form.primaryColor),
@@ -172,6 +175,7 @@ export default function Configuracoes() {
       {tab === "visual" ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <div className="flex flex-col gap-4">
+            <ClinicSignupLink slug={form.slug} clinicName={form.name} />
             <Card>
               <CardHeader title="Logomarca" subtitle="PNG, JPEG ou WebP · até 220 KB." />
               <div className="flex flex-wrap items-center gap-4">
@@ -303,11 +307,21 @@ export default function Configuracoes() {
                 placeholder="contato@clinica.com"
               />
             </Field>
-            <Field label="Endereço" className="sm:col-span-2">
+            <Field
+              label="Endereço"
+              hint="Obrigatório para emitir receita de antibiótico (identificação do emitente)."
+            >
               <Input
                 value={asText(form.address)}
                 onChange={(e) => patch("address", e.target.value || null)}
-                placeholder="Rua, número, bairro, cidade"
+                placeholder="Rua, número, bairro, cidade/UF"
+              />
+            </Field>
+            <Field label="Cidade" hint="Aparece na data dos documentos: “São Paulo, 1º de dezembro de 2026”.">
+              <Input
+                value={asText(form.city)}
+                onChange={(e) => patch("city", e.target.value || null)}
+                placeholder="São Paulo"
               />
             </Field>
             <Field label="Site" className="sm:col-span-2">

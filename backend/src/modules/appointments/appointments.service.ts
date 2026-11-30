@@ -11,6 +11,7 @@ import { can, isPatientOnly } from "../../common/utils/permissions.util";
 import { resolveTreatment } from "../treatments/treatments.util";
 import { blocksFor } from "../schedule-blocks/schedule-blocks.service";
 import { CreateAppointmentDto, PatchAppointmentDto } from "./dto/appointments.dto";
+import { identityAt, identityCharts } from "../patients/patient-identity";
 
 /** Situações que ainda ocupam a agenda do profissional. */
 const BLOCKING_STATUSES: AppointmentStatus[] = ["REQUESTED", "SCHEDULED", "CONFIRMED"];
@@ -27,7 +28,7 @@ const ALLOWED_TRANSITIONS: Record<AppointmentStatus, AppointmentStatus[]> = {
 
 const includeRelations = {
   professional: { include: { user: true } },
-  patient: { include: { user: true } },
+  patient: { include: { user: true, charts: identityCharts } },
   service: true,
 } as const;
 
@@ -358,7 +359,13 @@ function mapAppointment(row: {
   reminderSentAt: Date | null;
   createdAt: Date;
   professional: { id: string; specialty: string | null; user: { name: string } };
-  patient: { id: string; user: { name: string } };
+  patient: {
+    id: string;
+    phone: string | null;
+    birthDate: Date | null;
+    user: { name: string };
+    charts: Array<{ clinicId: string; name: string | null; birthDate: Date | null; phoneMobile: string | null }>;
+  };
   service: { id: string; name: string };
 }) {
   return {
@@ -375,7 +382,7 @@ function mapAppointment(row: {
       name: row.professional.user.name,
       specialty: row.professional.specialty,
     },
-    patient: { id: row.patient.id, name: row.patient.user.name },
+    patient: { id: row.patient.id, name: identityAt(row.patient, row.clinicId).name },
     service: {
       id: row.service.id,
       name: row.service.name,

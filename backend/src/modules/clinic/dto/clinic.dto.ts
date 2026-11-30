@@ -57,6 +57,12 @@ export class UpdateClinicSettingsDto {
   @Transform(({ value }) => emptyToNull(value))
   @IsOptional()
   @IsString()
+  @MaxLength(80)
+  city?: string | null;
+
+  @Transform(({ value }) => emptyToNull(value))
+  @IsOptional()
+  @IsString()
   @MaxLength(160)
   website?: string | null;
 

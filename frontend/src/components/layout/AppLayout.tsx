@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
-import { AlertTriangle, Sparkles } from "lucide-react";
+import { AlertTriangle, ShieldCheck, Sparkles } from "lucide-react";
 import { api } from "../../services/api";
 import { Usuario, homePath } from "../../types";
 import { Header } from "./Header";
@@ -62,11 +62,30 @@ export function AppLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header title={meta.title} subtitle={meta.subtitle} onMenu={() => setMenuOpen(true)} />
         <main className="flex-1 overflow-auto p-3 pb-24 sm:p-6 md:pb-8 lg:px-8">
+          <PlatformAccessBanner />
           <BillingBanner />
           <Outlet />
         </main>
       </div>
       <BottomNav />
+    </div>
+  );
+}
+
+/** Lembra o gestor de que está dentro de uma clínica de cliente (acesso registrado). */
+function PlatformAccessBanner() {
+  const user = useAuthStore((s) => s.user);
+  if (!user?.platformAccess) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-primary-soft/40 px-3 py-2 text-sm">
+      <ShieldCheck size={16} className="text-primary" />
+      <span className="flex-1 text-ink">
+        Você está em <strong>{user.clinicName}</strong> como gestor da plataforma, com acesso total. O acesso fica
+        registrado na auditoria da clínica.
+      </span>
+      <Link to="/plataforma" className="font-medium text-primary hover:text-primary-hover">
+        Voltar ao gestor
+      </Link>
     </div>
   );
 }

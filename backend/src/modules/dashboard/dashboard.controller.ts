@@ -7,6 +7,7 @@ import { AuthUser, CurrentUser } from "../../common/decorators/current-user.deco
 import { PrismaService } from "../../prisma/prisma.service";
 import { can } from "../../common/utils/permissions.util";
 import { mergeWeekHours } from "../../common/utils/hours.util";
+import { identityAt, identityCharts } from "../patients/patient-identity";
 
 @Controller("dashboard")
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -117,19 +118,32 @@ export class DashboardController {
 
     // Aniversariantes do dia entre os pacientes ativos.
     const withBirth = await this.prisma.clinicPatient.findMany({
-      where: { clinicId, deletedAt: null, status: "ACTIVE", patient: { birthDate: { not: null } } },
-      select: { patient: { select: { id: true, birthDate: true, phone: true, user: { select: { name: true } } } } },
+      where: {
+        clinicId,
+        deletedAt: null,
+        status: "ACTIVE",
+        OR: [
+          { patient: { birthDate: { not: null } } },
+          { patient: { charts: { some: { clinicId, birthDate: { not: null } } } } },
+        ],
+      },
+      select: {
+        patient: {
+          select: { id: true, birthDate: true, phone: true, user: { select: { name: true } }, charts: identityCharts },
+        },
+      },
     });
+    // Nascimento como esta clínica cadastrou (cada clínica tem a sua ficha).
     const birthdaysToday = withBirth
-      .map((l) => l.patient)
+      .map((l) => ({ id: l.patient.id, ...identityAt(l.patient, clinicId) }))
       .filter((p) => {
-        const b = p.birthDate!;
+        const b = p.birthDate;
         // Datas de nascimento são gravadas à meia-noite UTC.
-        return b.getUTCDate() === now.getDate() && b.getUTCMonth() === now.getMonth();
+        return b !== null && b.getUTCDate() === now.getDate() && b.getUTCMonth() === now.getMonth();
       })
       .map((p) => ({
         id: p.id,
-        name: p.user.name,
+        name: p.name,
         phone: p.phone,
         age: now.getFullYear() - p.birthDate!.getUTCFullYear(),
       }));

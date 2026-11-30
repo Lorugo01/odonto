@@ -19,6 +19,7 @@ export type ClinicBranding = ClinicPublic & {
   phone: string | null;
   email: string | null;
   address: string | null;
+  city: string | null;
   website: string | null;
   documentFooter: string | null;
 };

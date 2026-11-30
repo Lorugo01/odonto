@@ -69,6 +69,8 @@ model Clinic {
   phone            String?
   email            String?
   address          String?
+  /// Cidade usada na linha de data dos documentos ("São Paulo, 1º de dezembro de 2026")
+  city             String?
   website          String?
   /// URL http(s) ou data URL da logomarca.
   logoUrl          String?
@@ -81,46 +83,52 @@ model Clinic {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  roles               UserClinicRole[]
-  professionals       Professional[]
-  services            Service[]
-  clinicPatients      ClinicPatient[]
-  appointments        Appointment[]
-  documents           Document[]
-  clinicalNotes       ClinicalNote[]
-  patientCharts       PatientChart[]
-  treatmentPlans      TreatmentPlan[]
-  auditLogs           AuditLog[]
-  odontogramSnapshots OdontogramSnapshot[]
-  receivables         Receivable[]
-  scheduleBlocks      ScheduleBlock[]
-  patientFiles        PatientFile[]
-  subscription        Subscription?
-  billingPayments     BillingPayment[]
+  roles                 UserClinicRole[]
+  professionals         Professional[]
+  services              Service[]
+  clinicPatients        ClinicPatient[]
+  appointments          Appointment[]
+  documents             Document[]
+  clinicalNotes         ClinicalNote[]
+  patientCharts         PatientChart[]
+  treatmentPlans        TreatmentPlan[]
+  auditLogs             AuditLog[]
+  odontogramSnapshots   OdontogramSnapshot[]
+  receivables           Receivable[]
+  scheduleBlocks        ScheduleBlock[]
+  patientFiles          PatientFile[]
+  subscription          Subscription?
+  billingPayments       BillingPayment[]
+  prescriptionTemplates PrescriptionTemplate[]
 }
 
 model User {
   id              String    @id @default(cuid())
-  email           String    @unique
+  /// Opcional: paciente cadastrado pela clínica sem e-mail não tem acesso ao app
+  email           String?   @unique
+  /// Quando o dono confirmou o e-mail (autocadastro). Contas criadas pela equipe confirmam ao aceitar o convite.
+  emailVerifiedAt DateTime?
   passwordHash    String
+  /// Nome da conta (login). O nome exibido para cada clínica fica na ficha.
   name            String
   isPlatformAdmin Boolean   @default(false)
   consentAt       DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  roles               UserClinicRole[]
-  patientProfile      PatientProfile?
-  professionals       Professional[]
-  refreshTokens       RefreshToken[]
-  passwordTokens      PasswordToken[]
-  auditLogs           AuditLog[]
-  authoredNotes       ClinicalNote[]
-  issuedDocuments     Document[]
-  odontogramSnapshots OdontogramSnapshot[]
-  authoredPlans       TreatmentPlan[]
-  receivedPayments    Receivable[]
-  uploadedFiles       PatientFile[]
+  roles                 UserClinicRole[]
+  patientProfile        PatientProfile?
+  professionals         Professional[]
+  refreshTokens         RefreshToken[]
+  passwordTokens        PasswordToken[]
+  auditLogs             AuditLog[]
+  authoredNotes         ClinicalNote[]
+  issuedDocuments       Document[]
+  odontogramSnapshots   OdontogramSnapshot[]
+  authoredPlans         TreatmentPlan[]
+  receivedPayments      Receivable[]
+  uploadedFiles         PatientFile[]
+  prescriptionTemplates PrescriptionTemplate[]
 }
 
 model RefreshToken {
@@ -139,6 +147,8 @@ enum PasswordTokenPurpose {
   RESET
   /// Convite: primeiro acesso de quem foi cadastrado por outra pessoa
   INVITE
+  /// Confirmação do e-mail no autocadastro
+  VERIFY_EMAIL
 }
 
 /// Link de uso único para definir a senha. Só o hash do token fica no banco.
@@ -198,6 +208,9 @@ model PatientChart {
   clinicId                 String
   patientProfileId         String
   chartNumber              String?
+  /// Nome como esta clínica cadastrou (cada clínica mantém o seu)
+  name                     String?
+  birthDate                DateTime?
   /// CPF somente com dígitos
   cpf                      String?
   gender                   String?
@@ -366,26 +379,53 @@ model Appointment {
 /// Documento emitido para o paciente (receita, atestado, declaração, etc).
 /// `content` é o texto renderizado na emissão e não é reeditado.
 model Document {
-  id               String         @id @default(cuid())
-  clinicId         String
-  patientProfileId String
+  id                String         @id @default(cuid())
+  clinicId          String
+  patientProfileId  String
   /// Profissional que emitiu (identificação obrigatória em receita/atestado)
-  authorUserId     String?
-  title            String
-  type             String
+  authorUserId      String?
+  title             String
+  type              String
   /// Corpo final do documento, como foi impresso
-  content          String?
+  content           String?
   /// Campos informados na emissão + snapshot do timbre (clínica, CRO)
-  data             Json?
-  url              String?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  clinic           Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
-  patient          PatientProfile @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
-  author           User?          @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+  data              Json?
+  url               String?
+  /// Aparece no app do paciente. Anotações e termos internos nascem ocultos.
+  sharedWithPatient Boolean        @default(true)
+  /// Anulado: continua no histórico, mas deixa de valer (não se apaga documento emitido).
+  voidedAt          DateTime?
+  voidReason        String?
+  voidedByUserId    String?
+  /// Documento anulado que este corrige
+  replacesId        String?
+  /// Código impresso na folha para conferir a autenticidade em /verificar
+  verifyCode        String?        @unique
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  clinic            Clinic         @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  patient           PatientProfile @relation(fields: [patientProfileId], references: [id], onDelete: Restrict)
+  author            User?          @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
 
   @@index([clinicId, patientProfileId])
   @@index([clinicId, createdAt])
+  @@index([replacesId])
+}
+
+/// Receita salva para reaproveitar (ex.: "Pós-extração"), compartilhada na clínica.
+model PrescriptionTemplate {
+  id           String   @id @default(cuid())
+  clinicId     String
+  authorUserId String?
+  name         String
+  /// Lista de medicamentos no mesmo formato do campo `medications` da receita
+  medications  Json
+  notes        String?
+  createdAt    DateTime @default(now())
+  clinic       Clinic   @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  author       User?    @relation(fields: [authorUserId], references: [id], onDelete: SetNull)
+
+  @@index([clinicId])
 }
 
 /// Evolução clínica (prontuário). Após assinada (`signedAt`) torna-se imutável;

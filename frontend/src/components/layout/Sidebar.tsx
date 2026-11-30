@@ -22,6 +22,7 @@ import { useAuthStore } from "../../store/auth";
 import { canManageCatalog, canManageTreatments, hasRole, isStaff } from "../../types";
 import { ClinicMark } from "../brand/ClinicMark";
 import { ToothMark } from "../brand/Logo";
+import { ClinicSwitcher } from "./ClinicSwitcher";
 
 type NavLinkItem = { to: string; label: string; icon: ReactNode; section?: string };
 
@@ -78,13 +79,17 @@ function Brand() {
   const name = user?.clinicName || user?.clinic?.name || "Clínica";
   const logoUrl = user?.clinic?.logoUrl;
   return (
-    <div className="mb-6 flex items-center gap-3 rounded-2xl border border-line/70 bg-gradient-to-br from-primary-soft/60 to-surface p-2.5">
-      <ClinicMark name={name} logoUrl={logoUrl} size={40} />
-      <div className="min-w-0">
-        <p className="truncate text-sm font-bold leading-tight text-ink">{name}</p>
-        <p className="text-[11px] font-medium text-ink-muted">Clínica odontológica</p>
+    <>
+      <div className="mb-6 flex items-center gap-3 rounded-2xl border border-line/70 bg-gradient-to-br from-primary-soft/60 to-surface p-2.5">
+        <ClinicMark name={name} logoUrl={logoUrl} size={40} />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold leading-tight text-ink">{name}</p>
+          <p className="text-[11px] font-medium text-ink-muted">Clínica odontológica</p>
+        </div>
       </div>
-    </div>
+      {/* Em telas menores o cabeçalho não tem espaço: o seletor fica no menu. */}
+      <ClinicSwitcher className="-mt-3 mb-5 lg:hidden" />
+    </>
   );
 }
 

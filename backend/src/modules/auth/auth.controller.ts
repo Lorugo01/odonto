@@ -9,6 +9,8 @@ import {
   RefreshDto,
   RegisterPatientDto,
   ResetPasswordDto,
+  SwitchClinicDto,
+  TokenDto,
 } from "./dto/auth.dto";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { AuthUser, CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -55,6 +57,24 @@ export class AuthController {
     return this.auth.resetPassword(dto);
   }
 
+  @Post("verify-email")
+  @Throttle(STRICT)
+  verifyEmail(@Body() dto: TokenDto) {
+    return this.auth.verifyEmail(dto);
+  }
+
+  @Post("resend-verification")
+  @Throttle({ global: { ttl: 60_000, limit: 5 } })
+  resendVerification(@Body() dto: ForgotPasswordDto) {
+    return this.auth.resendVerification(dto);
+  }
+
+  @Post("switch-clinic")
+  @UseGuards(JwtAuthGuard)
+  switchClinic(@CurrentUser() user: AuthUser, @Body() dto: SwitchClinicDto) {
+    return this.auth.switchClinic(user.userId, dto.clinicId);
+  }
+
   @Post("change-password")
   @UseGuards(JwtAuthGuard)
   @Throttle(STRICT)
@@ -65,6 +85,7 @@ export class AuthController {
   @Get("me")
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: AuthUser) {
-    return this.auth.me(user.userId);
+    // Mantém a clínica ativa da sessão (cabeçalho x-clinic-id / token).
+    return this.auth.me(user.userId, user.clinicId);
   }
 }

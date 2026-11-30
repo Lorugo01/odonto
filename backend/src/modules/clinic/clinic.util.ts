@@ -17,6 +17,7 @@ export type ClinicBrandRow = {
   phone: string | null;
   email: string | null;
   address: string | null;
+  city: string | null;
   website: string | null;
   logoUrl: string | null;
   primaryColor: string;
@@ -90,6 +91,7 @@ export function clinicSettingsDto(clinic: {
   phone?: string | null;
   email?: string | null;
   address?: string | null;
+  city?: string | null;
   website?: string | null;
   logoUrl?: string | null;
   primaryColor?: string | null;
@@ -105,6 +107,7 @@ export function clinicSettingsDto(clinic: {
     phone: clinic.phone ?? null,
     email: clinic.email ?? null,
     address: clinic.address ?? null,
+    city: clinic.city ?? null,
     website: clinic.website ?? null,
     logoUrl: clinic.logoUrl ?? null,
     primaryColor: normalizeBrandColor(clinic.primaryColor),
@@ -119,7 +122,7 @@ export async function loadClinicBranding(db: RawDb, where: { id: string } | { sl
     "id" in where
       ? await db.$queryRaw<ClinicBrandRow[]>(Prisma.sql`
           SELECT id, name, slug, timezone,
-                 "legalName", cnpj, phone, email, address, website,
+                 "legalName", cnpj, phone, email, address, city, website,
                  "logoUrl", "primaryColor", "documentFooter"
           FROM "Clinic"
           WHERE id = ${where.id}
@@ -127,7 +130,7 @@ export async function loadClinicBranding(db: RawDb, where: { id: string } | { sl
         `)
       : await db.$queryRaw<ClinicBrandRow[]>(Prisma.sql`
           SELECT id, name, slug, timezone,
-                 "legalName", cnpj, phone, email, address, website,
+                 "legalName", cnpj, phone, email, address, city, website,
                  "logoUrl", "primaryColor", "documentFooter"
           FROM "Clinic"
           WHERE slug = ${where.slug} AND status = 'ACTIVE'

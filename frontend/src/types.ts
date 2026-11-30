@@ -17,8 +17,10 @@ export type Usuario = {
   roles: Role[];
   /** Assinatura da clínica ativa no MeuOdonto. */
   billing?: Billing | null;
-  /** Vínculos em todas as clínicas. */
-  memberships: Array<{ clinicId: string; clinicName: string; role: Role }>;
+  /** Gestor da plataforma dentro de uma clínica em que não é da equipe. */
+  platformAccess?: boolean;
+  /** Clínicas em que a pessoa tem acesso (seletor do cabeçalho). */
+  memberships: Array<{ clinicId: string; clinicName: string; role: Role; roles: Role[] }>;
 };
 
 export type Billing = {

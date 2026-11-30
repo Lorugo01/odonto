@@ -4,7 +4,7 @@ import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { PrismaService } from "../../../prisma/prisma.service";
 import { AuthUser } from "../../../common/decorators/current-user.decorator";
-import { primaryRole } from "../../../common/utils/permissions.util";
+import { PLATFORM_ROLES, primaryRole } from "../../../common/utils/permissions.util";
 import { hasAccess } from "../../billing/billing.rules";
 
 type JwtPayload = {
@@ -29,7 +29,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(req: { headers: Record<string, string | string[] | undefined> }, payload: JwtPayload): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      include: { roles: { include: { clinic: { include: { subscription: true } } } } },
+      include: {
+        roles: { include: { clinic: { include: { subscription: true } } }, orderBy: { createdAt: "asc" } },
+      },
     });
     if (!user) {
       throw new UnauthorizedException("Acesso não autorizado");
@@ -39,6 +41,27 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const requested = Array.isArray(header) ? header[0] : header;
     // Clínica suspensa pela plataforma deixa de dar acesso imediatamente.
     const usable = user.roles.filter((r) => r.clinic.status === "ACTIVE");
+
+    // Gestor da plataforma: entra em qualquer clínica (mesmo sem vínculo) com
+    // acesso de administrador e sem bloqueio de assinatura.
+    const target = requested || payload.clinicId;
+    if (user.isPlatformAdmin && target && !usable.some((r) => r.clinicId === target)) {
+      const clinic = await this.prisma.clinic.findUnique({ where: { id: target }, select: { id: true, name: true } });
+      if (clinic) {
+        return {
+          userId: user.id,
+          email: user.email,
+          name: user.name,
+          role: "CLINIC_ADMIN",
+          roles: [...PLATFORM_ROLES],
+          clinicId: clinic.id,
+          clinicName: clinic.name,
+          isPlatformAdmin: true,
+          billingBlocked: false,
+        };
+      }
+    }
+
     const membership =
       usable.find((r) => r.clinicId === requested) ??
       usable.find((r) => r.clinicId === payload.clinicId) ??

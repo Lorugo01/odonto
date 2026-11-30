@@ -19,11 +19,15 @@ export const ENTITY_LABEL: Record<string, string> = {
 
 export const ACTION_LABEL: Record<string, string> = {
   CREATE: "Criou",
+  PLATFORM_ACCESS: "Gestor da plataforma acessou",
   UPDATE: "Alterou",
   DELETE: "Excluiu",
   REQUEST: "Solicitou",
   SIGN: "Assinou",
   ISSUE: "Emitiu",
+  VOID: "Anulou",
+  SHARE: "Liberou para o paciente",
+  UNSHARE: "Ocultou do paciente",
   ARCHIVE: "Arquivou",
   REACTIVATE: "Reativou",
   UPDATE_CHART: "Alterou a ficha",

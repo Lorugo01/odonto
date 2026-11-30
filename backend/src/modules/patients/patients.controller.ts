@@ -4,7 +4,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { AuthUser, CurrentUser } from "../../common/decorators/current-user.decorator";
-import { CreatePatientDto, SetPatientStatusDto, UpdatePatientChartDto } from "./dto/patients.dto";
+import { CreatePatientDto, InvitePatientDto, SetPatientStatusDto, UpdatePatientChartDto } from "./dto/patients.dto";
 
 @Controller("patients")
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -61,6 +61,13 @@ export class PatientsController {
     @Body() dto: SetPatientStatusDto,
   ) {
     return this.patients.setStatus(user, id, dto.status);
+  }
+
+  /** Convite de acesso ao app (e-mail para criar a senha). */
+  @Post(":id/invite")
+  @Roles("CLINIC_ADMIN", "DENTIST", "RECEPTION")
+  invite(@CurrentUser() user: AuthUser, @Param("id") id: string, @Body() dto: InvitePatientDto) {
+    return this.patients.invite(user, id, dto);
   }
 
   @Post()

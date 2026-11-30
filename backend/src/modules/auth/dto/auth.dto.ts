@@ -1,4 +1,13 @@
-import { IsBoolean, IsEmail, IsOptional, IsString, MinLength } from "class-validator";
+import {
+  IsBoolean,
+  IsDateString,
+  IsEmail,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from "class-validator";
 
 export class LoginDto {
   @IsEmail()
@@ -7,23 +16,42 @@ export class LoginDto {
   @IsString()
   @MinLength(6)
   senha!: string;
+
+  /** Clínica de onde a pessoa entrou (link da clínica); vira a clínica ativa. */
+  @IsOptional()
+  @IsString()
+  clinicSlug?: string;
 }
 
 export class RegisterPatientDto {
-  @IsEmail()
+  @IsEmail({}, { message: "E-mail inválido" })
   email!: string;
 
   @IsString()
-  @MinLength(6)
+  @MinLength(8, { message: "A senha precisa ter pelo menos 8 caracteres" })
+  @MaxLength(72)
   senha!: string;
 
+  /** Obrigatório só para conta nova; quem já tem conta entra com a senha. */
+  @IsOptional()
   @IsString()
   @MinLength(2)
-  name!: string;
+  @MaxLength(120)
+  name?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(30)
   phone?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{3}\.?\d{3}\.?\d{3}-?\d{2}$/, { message: "CPF inválido" })
+  cpf?: string;
+
+  @IsOptional()
+  @IsDateString({}, { message: "Data de nascimento inválida" })
+  birthDate?: string;
 
   @IsString()
   clinicSlug!: string;
@@ -35,11 +63,26 @@ export class RegisterPatientDto {
 export class RefreshDto {
   @IsString()
   refreshToken!: string;
+
+  /** Mantém a clínica escolhida no seletor ao renovar a sessão. */
+  @IsOptional()
+  @IsString()
+  clinicId?: string;
+}
+
+export class SwitchClinicDto {
+  @IsString()
+  clinicId!: string;
 }
 
 export class ForgotPasswordDto {
   @IsEmail({}, { message: "E-mail inválido" })
   email!: string;
+}
+
+export class TokenDto {
+  @IsString()
+  token!: string;
 }
 
 export class ResetPasswordDto {

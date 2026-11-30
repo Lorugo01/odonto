@@ -24,7 +24,11 @@ function refreshSession(): Promise<string | null> {
   const refreshToken = useAuthStore.getState().refreshToken;
   if (!refreshToken) return Promise.resolve(null);
   refreshing ??= axios
-    .post<Session>(`${baseURL}/auth/refresh`, { refreshToken })
+    // Mantém a clínica escolhida no seletor (sem isso a sessão voltaria para a padrão).
+    .post<Session>(`${baseURL}/auth/refresh`, {
+      refreshToken,
+      clinicId: useAuthStore.getState().user?.clinicId || undefined,
+    })
     .then(({ data }) => {
       useAuthStore.getState().setCredentials(data);
       return data.token;
@@ -56,7 +60,7 @@ api.interceptors.response.use(
   async (error: AxiosError<{ message?: string | string[] }>) => {
     const config = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
     const url = String(config?.url ?? "");
-    const isAuth = /\/auth\/(login|register|refresh|forgot|reset)/.test(url);
+    const isAuth = /\/auth\/(login|register|refresh|forgot|reset|verify|resend)/.test(url);
 
     // Token de acesso vencido: renova e repete o pedido uma vez.
     if (error.response?.status === 401 && !isAuth && config && !config._retried) {

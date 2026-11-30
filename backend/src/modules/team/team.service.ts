@@ -29,7 +29,7 @@ export class TeamService {
       include: { user: true },
     });
 
-    const byUser = new Map<string, { name: string; email: string; roles: Role[] }>();
+    const byUser = new Map<string, { name: string; email: string | null; roles: Role[] }>();
     for (const link of links) {
       const entry = byUser.get(link.userId);
       if (entry) entry.roles.push(link.role);
@@ -91,7 +91,8 @@ export class TeamService {
       const target =
         existing ??
         (await tx.user.create({
-          data: { email, name: dto.name.trim(), passwordHash: passwordHash as string },
+          // A senha foi definida pelo administrador, que confirma o e-mail da equipe.
+          data: { email, name: dto.name.trim(), passwordHash: passwordHash as string, emailVerifiedAt: new Date() },
         }));
       await this.applyRoles(tx, user.clinicId, target.id, dto.roles, dto);
       return target.id;

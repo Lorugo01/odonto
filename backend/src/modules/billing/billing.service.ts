@@ -132,7 +132,7 @@ export class BillingService {
     }
 
     const valueCents = input.cycle === "YEARLY" ? plan.yearlyCents : plan.monthlyCents;
-    const email = (input.email || sub.billingEmail || clinic.email || user.email).toLowerCase();
+    const email = (input.email || sub.billingEmail || clinic.email || user.email || "").toLowerCase();
     const description = `MeuOdonto ${plan.name} (${input.cycle === "YEARLY" ? "anual" : "mensal"})`;
     const reactivating = sub.status === "CANCELED" || !sub.asaasSubscriptionId;
 
