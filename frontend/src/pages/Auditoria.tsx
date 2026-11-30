@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { api } from "../services/api";
+import { ACTION_LABEL, ENTITY_LABEL } from "../utils/auditLabels";
 import { btn } from "../utils/buttonStyles";
 import {
   Card,
@@ -31,39 +32,7 @@ type Entry = {
 
 type Page = { items: Entry[]; hasMore: boolean; entities: string[] };
 
-const ENTITY_LABEL: Record<string, string> = {
-  Appointment: "Consulta",
-  Patient: "Paciente",
-  TreatmentPlan: "Orçamento / tratamento",
-  Service: "Catálogo",
-  ClinicalNote: "Evolução clínica",
-  Document: "Documento",
-  ClinicBranding: "Aparência",
-  TeamMember: "Equipe",
-  ProfessionalService: "Tratamentos do dentista",
-};
 
-const ACTION_LABEL: Record<string, string> = {
-  CREATE: "Criou",
-  UPDATE: "Alterou",
-  DELETE: "Excluiu",
-  REQUEST: "Solicitou",
-  SIGN: "Assinou",
-  ISSUE: "Emitiu",
-  ARCHIVE: "Arquivou",
-  REACTIVATE: "Reativou",
-  UPDATE_CHART: "Alterou a ficha",
-  UPDATE_CHART_ODONTOGRAM: "Alterou ficha e odontograma",
-  STATUS_REQUESTED: "Marcou como solicitada",
-  STATUS_SCHEDULED: "Agendou",
-  STATUS_CONFIRMED: "Confirmou",
-  STATUS_CANCELLED: "Cancelou",
-  STATUS_COMPLETED: "Concluiu",
-  STATUS_NO_SHOW: "Registrou falta",
-  STATUS_PLANNED: "Reabriu",
-  STATUS_APPROVED: "Aprovou",
-  STATUS_DONE: "Registrou como realizado",
-};
 
 const fmt = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" });
 
@@ -137,7 +106,11 @@ export default function Auditoria() {
         <SkeletonRows rows={6} />
       ) : items.length === 0 ? (
         <Card>
-          <EmptyState icon={<ShieldCheck size={28} />} title="Nenhuma atividade registrada" />
+          <EmptyState
+            icon={<ShieldCheck size={28} />}
+            title="Nenhuma atividade registrada"
+            description="Agendamentos, alterações de ficha, orçamentos, evoluções e documentos passam a aparecer aqui assim que forem feitos."
+          />
         </Card>
       ) : (
         <>

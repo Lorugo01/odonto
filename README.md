@@ -24,7 +24,13 @@ Isso sobe **API + front** juntos. Antes de subir, aplica as migrações pendente
 
 ## Logins (senha `senha123`)
 
+- `plataforma@odonto.app` (administração geral: cadastra e gerencia as clínicas-clientes)
 - `admin@sorriso.com`
 - `dentista@sorriso.com`
 - `recepcao@sorriso.com`
 - `paciente@email.com`
+
+
+## Produção
+
+Veja [DEPLOY.md](DEPLOY.md). Sem SMTP configurado (desenvolvimento), os e-mails de "esqueci a senha" e de convite aparecem no log da API.

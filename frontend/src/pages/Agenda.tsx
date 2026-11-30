@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Ban,
   BellRing,
+  CalendarClock,
   CalendarDays,
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -15,9 +18,11 @@ import { api } from "../services/api";
 import { Appointment } from "../types";
 import { btn } from "../utils/buttonStyles";
 import { addDays, localDateKey, startOfToday, toLocalISODate } from "../utils/date";
+import { AppointmentDialog, AppointmentDialogMode } from "../components/agenda/AppointmentDialog";
 import {
   Card,
   CardHeader,
+  ConfirmDialog,
   EmptyState,
   ErrorState,
   SkeletonRows,
@@ -53,6 +58,8 @@ export default function Agenda() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [decidingId, setDecidingId] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<AppointmentDialogMode | null>(null);
+  const [cancelling, setCancelling] = useState<Appointment | null>(null);
 
   const range = useMemo(() => {
     const from = new Date(anchor);
@@ -95,6 +102,23 @@ export default function Agenda() {
       setDecidingId(null);
     }
   }
+
+  // Consultas ativas do mesmo dentista que se sobrepõem (ex.: dados importados ou encaixes antigos).
+  const conflicting = useMemo(() => {
+    const active = items.filter((a) => ["REQUESTED", "SCHEDULED", "CONFIRMED"].includes(a.status));
+    const ids = new Set<string>();
+    for (const a of active) {
+      const aStart = new Date(a.startsAt).getTime();
+      const aEnd = a.endsAt ? new Date(a.endsAt).getTime() : aStart;
+      for (const b of active) {
+        if (a.id === b.id || !a.professional.id || a.professional.id !== b.professional.id) continue;
+        const bStart = new Date(b.startsAt).getTime();
+        const bEnd = b.endsAt ? new Date(b.endsAt).getTime() : bStart;
+        if (aStart < bEnd && bStart < aEnd) ids.add(a.id);
+      }
+    }
+    return ids;
+  }, [items]);
 
   const days = Array.from({ length: range.days }).map((_, i) => addDays(range.from, i));
   const todayKey = toLocalISODate(startOfToday());
@@ -189,14 +213,20 @@ export default function Agenda() {
           </button>
         </div>
 
-        <button
-          type="button"
-          className={btn.secondary}
-          onClick={() => setAnchor(addDays(anchor, wide ? 7 : 1))}
-        >
-          Próximo
-          <ChevronRight size={16} />
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={btn.secondary}
+            onClick={() => setAnchor(addDays(anchor, wide ? 7 : 1))}
+          >
+            Próximo
+            <ChevronRight size={16} />
+          </button>
+          <button type="button" className={btn.primary} onClick={() => setDialog({ kind: "new" })}>
+            <CalendarPlus size={16} />
+            Nova consulta
+          </button>
+        </div>
       </Card>
 
       {error ? <ErrorState message={error} /> : null}
@@ -234,7 +264,12 @@ export default function Agenda() {
                 ) : (
                   <ul className="flex flex-col gap-2.5">
                     {dayItems.map((a) => (
-                      <li key={a.id} className="rounded-lg bg-canvas/70 p-2">
+                      <li
+                        key={a.id}
+                        className={`rounded-lg p-2 ${
+                          conflicting.has(a.id) ? "bg-danger-soft/60 ring-1 ring-danger/40" : "bg-canvas/70"
+                        }`}
+                      >
                         <div className="flex items-baseline gap-1.5">
                           <span className="text-sm font-bold tabular-nums text-primary">
                             {hourFmt.format(new Date(a.startsAt))}
@@ -252,7 +287,14 @@ export default function Agenda() {
                             </span>
                           )}
                         </div>
-                        <p className="truncate text-xs text-ink-muted">{a.service.name}</p>
+                        <p className="truncate text-xs text-ink-muted" title={`${a.service.name} · ${a.professional.name}`}>
+                          {a.service.name}
+                        </p>
+                        {conflicting.has(a.id) ? (
+                          <p className="mt-1 text-xs font-semibold text-danger">
+                            Choque de horário com {a.professional.name}
+                          </p>
+                        ) : null}
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <StatusBadge status={a.status} />
                           {a.status === "REQUESTED" ? (
@@ -314,6 +356,28 @@ export default function Agenda() {
                               Falta
                             </button>
                           ) : null}
+                          {a.status === "SCHEDULED" || a.status === "CONFIRMED" ? (
+                            <>
+                              <button
+                                type="button"
+                                className={btn.secondarySm}
+                                onClick={() => setDialog({ kind: "reschedule", appointment: a })}
+                                title="Remarcar"
+                              >
+                                <CalendarClock size={13} />
+                                Remarcar
+                              </button>
+                              <button
+                                type="button"
+                                className={btn.ghostSm}
+                                onClick={() => setCancelling(a)}
+                                title="Cancelar consulta"
+                              >
+                                <Ban size={13} />
+                                Cancelar
+                              </button>
+                            </>
+                          ) : null}
                         </div>
                       </li>
                     ))}
@@ -330,10 +394,33 @@ export default function Agenda() {
           <EmptyState
             icon={<CalendarDays size={28} />}
             title="Nenhuma consulta no período"
-            description="Navegue entre as semanas ou aguarde novos agendamentos."
+            description="Navegue entre as semanas ou use Nova consulta."
           />
         </Card>
       ) : null}
+
+      <AppointmentDialog
+        mode={dialog}
+        onClose={() => setDialog(null)}
+        onSaved={() => void Promise.all([load(), loadRequests()])}
+      />
+
+      <ConfirmDialog
+        open={cancelling !== null}
+        title="Cancelar consulta?"
+        description={
+          cancelling
+            ? `${cancelling.patient?.name ?? "Paciente"} · ${requestFmt.format(new Date(cancelling.startsAt))}. O horário volta a ficar livre.`
+            : undefined
+        }
+        confirmLabel="Cancelar consulta"
+        busy={cancelling !== null && decidingId === cancelling.id}
+        onCancel={() => setCancelling(null)}
+        onConfirm={() => {
+          if (!cancelling) return;
+          void setStatus(cancelling.id, "CANCELLED", "Consulta cancelada.").then(() => setCancelling(null));
+        }}
+      />
     </div>
   );
 }

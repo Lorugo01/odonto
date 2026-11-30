@@ -59,6 +59,7 @@ export const DOCUMENT_TYPES: Array<{
 /** Rótulo amigável, com fallback para tipos antigos gravados como texto livre. */
 export function documentTypeLabel(type: string): string {
   if (type === "ORCAMENTO") return "Orçamento";
+  if (type === "ARQUIVO") return "Arquivo";
   return DOCUMENT_TYPES.find((t) => t.code === type)?.label ?? type;
 }
 

@@ -8,10 +8,29 @@ import * as bcrypt from "bcrypt";
 import { AppointmentStatus, ClinicPatientStatus, PatientChart, Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { AuthUser } from "../../common/decorators/current-user.decorator";
-import { isPatientOnly } from "../../common/utils/permissions.util";
+import { can, isPatientOnly } from "../../common/utils/permissions.util";
 import { normalizeCpf } from "../../common/utils/cpf.util";
 import { CreatePatientDto, UpdatePatientChartDto } from "./dto/patients.dto";
 import { countOdontogramFindings, sanitizeOdontogram } from "./odontogram.sanitizer";
+
+/** Campos da ficha que só o dentista ou o administrador alteram. */
+const CLINICAL_CHART_FIELDS = [
+  "allergyAntibiotic",
+  "allergyAnesthetic",
+  "allergyDetails",
+  "medSensitivity",
+  "medSensitivityDetails",
+  "highBloodPressure",
+  "highBloodPressureDetails",
+  "takingMedication",
+  "takingMedicationDetails",
+  "healthProblems",
+  "healthProblemsDetails",
+  "observations",
+  "odontogram",
+  "treatmentPlan",
+  "planDate",
+] as const satisfies ReadonlyArray<keyof UpdatePatientChartDto>;
 
 const UPCOMING: AppointmentStatus[] = ["REQUESTED", "SCHEDULED", "CONFIRMED"];
 
@@ -162,6 +181,10 @@ export class PatientsService {
   async updateChart(user: AuthUser, id: string, dto: UpdatePatientChartDto) {
     if (isPatientOnly(user)) throw new ForbiddenException();
     const profile = await this.assertPatientAccess(user, id);
+    // Anamnese, odontograma e plano são dados clínicos: a recepção só mexe no cadastro.
+    if (!can(user, "CLINIC_ADMIN", "DENTIST")) {
+      for (const key of CLINICAL_CHART_FIELDS) delete dto[key];
+    }
     const cpf = normalizeCpf(dto.cpf);
     if (cpf) await this.assertCpfFree(user.clinicId, cpf, id);
 
@@ -340,6 +363,78 @@ export class PatientsService {
       select: { id: true },
     });
     if (other) throw new ConflictException("Já existe um paciente com este CPF");
+  }
+
+  /**
+   * Cópia completa dos dados do paciente nesta clínica (art. 18 da LGPD).
+   * `id` nulo = o próprio paciente logado.
+   */
+  async exportData(user: AuthUser, id: string | null) {
+    let profileId = id;
+    if (!profileId) {
+      const own = await this.prisma.patientProfile.findUnique({ where: { userId: user.userId } });
+      if (!own) throw new NotFoundException();
+      profileId = own.id;
+    }
+    const profile = await this.assertPatientAccess(user, profileId);
+    const clinicId = user.clinicId;
+    const where = { clinicId, patientProfileId: profileId };
+    const [chart, appointments, notes, documents, plans] = await Promise.all([
+      this.prisma.patientChart.findUnique({ where: { clinicId_patientProfileId: where } }),
+      this.prisma.appointment.findMany({
+        where: { ...where, deletedAt: null },
+        include: { service: { select: { name: true } }, professional: { include: { user: { select: { name: true } } } } },
+        orderBy: { startsAt: "asc" },
+      }),
+      this.prisma.clinicalNote.findMany({
+        where,
+        include: { author: { select: { name: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
+      this.prisma.document.findMany({ where, include: { author: { select: { name: true } } }, orderBy: { createdAt: "asc" } }),
+      this.prisma.treatmentPlan.findMany({ where, include: { items: true }, orderBy: { createdAt: "asc" } }),
+    ]);
+    await this.audit(user, "EXPORT", profileId);
+    return {
+      geradoEm: new Date().toISOString(),
+      clinica: user.clinicName,
+      paciente: {
+        nome: profile.user.name,
+        email: profile.user.email,
+        telefone: profile.phone,
+        nascimento: profile.birthDate?.toISOString().slice(0, 10) ?? null,
+        consentimentoEm: profile.user.consentAt?.toISOString() ?? null,
+      },
+      ficha: chart,
+      consultas: appointments.map((a) => ({
+        inicio: a.startsAt.toISOString(),
+        fim: a.endsAt.toISOString(),
+        situacao: a.status,
+        tratamento: a.service.name,
+        profissional: a.professional.user.name,
+        motivo: a.patientNote,
+      })),
+      evolucoes: notes.map((n) => ({
+        data: n.createdAt.toISOString(),
+        profissional: n.author?.name ?? null,
+        assinadaEm: n.signedAt?.toISOString() ?? null,
+        texto: n.body,
+      })),
+      documentos: documents.map((d) => ({
+        data: d.createdAt.toISOString(),
+        titulo: d.title,
+        tipo: d.type,
+        emitidoPor: d.author?.name ?? null,
+        conteudo: d.content,
+        arquivo: d.url,
+      })),
+      orcamentos: plans.map((p) => ({
+        data: p.createdAt.toISOString(),
+        situacao: p.status,
+        totalCentavos: p.totalCents,
+        itens: p.items.map((i) => ({ procedimento: i.name, dente: i.tooth, regiao: i.region, valorCentavos: i.totalCents, situacao: i.status })),
+      })),
+    };
   }
 
   private async assertPatientAccess(user: AuthUser, id: string) {

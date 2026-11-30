@@ -66,8 +66,9 @@ export class DashboardController {
     const bookedMin = today
       .filter((a) => occupying.includes(a.status))
       .reduce((acc, a) => acc + (a.endsAt.getTime() - a.startsAt.getTime()) / 60_000, 0);
+    // Sem expediente hoje (folga, domingo): devolve null em vez de um 0% enganoso.
     const occupancyPercent =
-      capacityMin > 0 ? Math.min(100, Math.round((bookedMin / capacityMin) * 100)) : 0;
+      capacityMin > 0 ? Math.min(100, Math.round((bookedMin / capacityMin) * 100)) : null;
 
     const statuses: AppointmentStatus[] = [
       "REQUESTED",

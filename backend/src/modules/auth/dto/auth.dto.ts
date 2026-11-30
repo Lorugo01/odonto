@@ -31,3 +31,31 @@ export class RegisterPatientDto {
   @IsBoolean()
   consent!: boolean;
 }
+
+export class RefreshDto {
+  @IsString()
+  refreshToken!: string;
+}
+
+export class ForgotPasswordDto {
+  @IsEmail({}, { message: "E-mail inválido" })
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  @IsString()
+  token!: string;
+
+  @IsString()
+  @MinLength(8, { message: "A senha precisa ter pelo menos 8 caracteres" })
+  senha!: string;
+}
+
+export class ChangePasswordDto {
+  @IsString()
+  senhaAtual!: string;
+
+  @IsString()
+  @MinLength(8, { message: "A nova senha precisa ter pelo menos 8 caracteres" })
+  novaSenha!: string;
+}

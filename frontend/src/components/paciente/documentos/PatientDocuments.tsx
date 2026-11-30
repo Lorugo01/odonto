@@ -1,10 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { FilePlus2, FileText, Loader2, Plus, Printer, Trash2 } from "lucide-react";
+import { AlertTriangle, FilePlus2, FileText, Loader2, Plus, Printer, Trash2 } from "lucide-react";
 import { api } from "../../../services/api";
 import { useAuthStore } from "../../../store/auth";
 import { btn } from "../../../utils/buttonStyles";
 import { documentPrintPath } from "../../../utils/documents";
 import { toLocalISODate } from "../../../utils/date";
+import { PatientAllergies, allergyConflicts, hasAllergies } from "../../../utils/allergy";
 import {
   Badge,
   Card,
@@ -117,9 +118,12 @@ function payloadFor(type: DocumentTypeCode, f: Fields): Record<string, unknown> 
 export function PatientDocuments({
   patientProfileId,
   appointments,
+  allergies,
 }: {
   patientProfileId: string;
   appointments: Appointment[];
+  /** Alergias da anamnese, para alertar na receita. */
+  allergies?: PatientAllergies;
 }) {
   const toast = useToast();
   const user = useAuthStore((s) => s.user);
@@ -132,6 +136,17 @@ export function PatientDocuments({
   const [fields, setFields] = useState<Fields>(initialFields);
   const [appointmentId, setAppointmentId] = useState("");
   const [issuing, setIssuing] = useState(false);
+  const [allergyAck, setAllergyAck] = useState(false);
+
+  const conflicts =
+    type === "RECEITA"
+      ? fields.medications
+          .map((m) => ({ name: m.name.trim(), reasons: allergyConflicts(m.name, allergies) }))
+          .filter((c) => c.reasons.length > 0)
+      : [];
+  const conflictKey = conflicts.map((c) => c.name).join("|");
+  // Mudou o medicamento em conflito: pede a ciência de novo.
+  useEffect(() => setAllergyAck(false), [conflictKey]);
 
   useEffect(() => {
     if (!type && available[0]) setType(available[0].code);
@@ -169,6 +184,10 @@ export function PatientDocuments({
   async function issue(e: FormEvent) {
     e.preventDefault();
     if (!type || issuing) return;
+    if (conflicts.length > 0 && !allergyAck) {
+      toast.error("Confirme que está ciente do alerta de alergia antes de emitir.");
+      return;
+    }
     setIssuing(true);
     try {
       const { data } = await api.post<{ id: string }>("/documents/issue", {
@@ -243,6 +262,21 @@ export function PatientDocuments({
         <form onSubmit={issue} className="flex flex-col gap-3">
           {type === "RECEITA" ? (
             <>
+              {hasAllergies(allergies) ? (
+                <div className="flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+                  <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                  <span>
+                    <strong>Alergias registradas:</strong>{" "}
+                    {[
+                      allergies?.antibiotic ? "antibiótico" : null,
+                      allergies?.anesthetic ? "anestésico" : null,
+                      allergies?.details?.trim() || null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+              ) : null}
               <div className="flex flex-col gap-3">
                 {fields.medications.map((med, index) => (
                   <div key={index} className="rounded-lg border border-line bg-canvas p-3">
@@ -271,7 +305,7 @@ export function PatientDocuments({
                         <Input
                           value={med.name}
                           onChange={(e) => setMedication(index, { name: e.target.value })}
-                          placeholder="Amoxicilina 500mg"
+                          placeholder="Nome e concentração, ex.: Dipirona 500mg"
                           required
                         />
                       </Field>
@@ -291,6 +325,12 @@ export function PatientDocuments({
                         />
                       </Field>
                     </div>
+                    {allergyConflicts(med.name, allergies).length > 0 ? (
+                      <p className="mt-2 flex items-start gap-1.5 text-xs font-semibold text-danger">
+                        <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                        Atenção: {allergyConflicts(med.name, allergies).join("; ")}.
+                      </p>
+                    ) : null}
                   </div>
                 ))}
                 <button
@@ -443,6 +483,18 @@ export function PatientDocuments({
                 />
               </Field>
             </div>
+          ) : null}
+
+          {conflicts.length > 0 ? (
+            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={allergyAck}
+                onChange={(e) => setAllergyAck(e.target.checked)}
+              />
+              Estou ciente do possível conflito com a alergia do paciente e mantenho a prescrição.
+            </label>
           ) : null}
 
           <div className="flex flex-wrap items-end justify-between gap-3 border-t border-line pt-3">

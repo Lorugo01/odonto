@@ -40,7 +40,8 @@ import {
 type Summary = {
   todayCount: number;
   noShowCount: number;
-  occupancyPercent: number;
+  /** null quando nenhum dentista tem expediente hoje. */
+  occupancyPercent: number | null;
   weekCounts: Array<{ day: string; count: number }>;
   pendingRequests: number;
   newPatientsMonth: number;
@@ -107,10 +108,14 @@ export default function Dashboard() {
             />
             <StatCard
               label="Ocupação hoje"
-              value={`${data?.occupancyPercent ?? 0}%`}
+              value={data?.occupancyPercent == null ? "—" : `${data.occupancyPercent}%`}
               icon={<TrendingUp size={20} />}
               tone="success"
-              hint="Horas marcadas / expediente dos dentistas"
+              hint={
+                data && data.occupancyPercent == null
+                  ? "Sem expediente cadastrado para hoje"
+                  : "Horas marcadas / expediente dos dentistas"
+              }
             />
             <Link to="/agenda" className="block">
               <StatCard

@@ -1,4 +1,8 @@
-import { LogOut, Menu } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { KeyRound, LogOut, Menu } from "lucide-react";
+import { signOut } from "../../services/api";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { useAuthStore } from "../../store/auth";
 import { roleLabel } from "../../types";
 
@@ -12,7 +16,9 @@ export function Header({
   onMenu?: () => void;
 }) {
   const user = useAuthStore((s) => s.user);
-  const logout = useAuthStore((s) => s.logout);
+  const navigate = useNavigate();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const logout = () => void signOut().then(() => navigate("/login", { replace: true }));
   const roles = user?.roles ?? [];
   const initials = (user?.name ?? "")
     .split(" ")
@@ -22,6 +28,7 @@ export function Header({
     .join("");
 
   return (
+    <>
     <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-surface/95 px-3 py-3 backdrop-blur sm:px-6 sm:py-4">
       <div className="flex min-w-0 items-center gap-2">
         <button
@@ -54,6 +61,15 @@ export function Header({
         </span>
         <button
           type="button"
+          className="rounded-lg border border-line p-2 text-ink-muted transition-colors hover:bg-canvas hover:text-ink"
+          onClick={() => setPasswordOpen(true)}
+          aria-label="Trocar senha"
+          title="Trocar senha"
+        >
+          <KeyRound size={18} />
+        </button>
+        <button
+          type="button"
           className="rounded-lg border border-line p-2 text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger"
           onClick={logout}
           aria-label="Sair"
@@ -63,5 +79,8 @@ export function Header({
         </button>
       </div>
     </header>
+    {/* Fora do header: o backdrop-blur dele prenderia o modal fixo dentro da barra. */}
+    <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
+    </>
   );
 }

@@ -104,34 +104,15 @@ export class AppointmentsService {
     }
     const endsAt = new Date(startsAt.getTime() + treatment.durationMin * 60_000);
 
-    const overlap = await this.prisma.appointment.findFirst({
-      where: {
-        clinicId: user.clinicId,
-        professionalId: professional.id,
-        deletedAt: null,
-        status: { in: BLOCKING_STATUSES },
-        startsAt: { lt: endsAt },
-        endsAt: { gt: startsAt },
-      },
-      select: { id: true },
+    await this.assertFree(user, {
+      professionalId: professional.id,
+      patientProfileId: patientProfileId as string,
+      startsAt,
+      endsAt,
+      patientMessage: patientRequest
+        ? "Você já tem um horário neste período"
+        : "O paciente já tem um horário neste período",
     });
-    if (overlap) throw new BadRequestException("Horário indisponível");
-
-    // Paciente não pode ficar em dois consultórios no mesmo período.
-    const patientOverlap = await this.prisma.appointment.findFirst({
-      where: {
-        clinicId: user.clinicId,
-        patientProfileId: patientProfileId as string,
-        deletedAt: null,
-        status: { in: BLOCKING_STATUSES },
-        startsAt: { lt: endsAt },
-        endsAt: { gt: startsAt },
-      },
-      select: { id: true },
-    });
-    if (patientOverlap) {
-      throw new BadRequestException("Você já tem um horário neste período");
-    }
 
     let treatmentPlanItemId: string | null = null;
     if (dto.treatmentPlanItemId) {
@@ -184,6 +165,16 @@ export class AppointmentsService {
       if (dto.status && dto.status !== "CANCELLED") {
         throw new ForbiddenException("Paciente só pode cancelar a consulta");
       }
+      if (dto.startsAt) {
+        throw new ForbiddenException("Para remarcar, fale com a clínica");
+      }
+    }
+
+    if (dto.startsAt) {
+      if (dto.status) {
+        throw new BadRequestException("Remarque e altere a situação em passos separados");
+      }
+      return this.reschedule(user, existing, new Date(dto.startsAt));
     }
 
     if (!dto.status) return mapAppointment(await this.findWithRelations(id));
@@ -204,6 +195,70 @@ export class AppointmentsService {
     });
     await this.audit(user, `STATUS_${dto.status}`, updated.id);
     return mapAppointment(updated);
+  }
+
+  /** Move a consulta para outro horário, mantendo dentista, tratamento e duração. */
+  private async reschedule(
+    user: AuthUser,
+    existing: { id: string; status: AppointmentStatus; startsAt: Date; endsAt: Date; professionalId: string; patientProfileId: string },
+    startsAt: Date,
+  ) {
+    if (!BLOCKING_STATUSES.includes(existing.status)) {
+      throw new BadRequestException(`Consulta ${statusText(existing.status)} não pode ser remarcada`);
+    }
+    if (startsAt.getTime() <= Date.now()) {
+      throw new BadRequestException("Escolha um horário futuro");
+    }
+    const endsAt = new Date(startsAt.getTime() + (existing.endsAt.getTime() - existing.startsAt.getTime()));
+    await this.assertFree(user, {
+      professionalId: existing.professionalId,
+      patientProfileId: existing.patientProfileId,
+      startsAt,
+      endsAt,
+      ignoreId: existing.id,
+      patientMessage: "O paciente já tem um horário neste período",
+    });
+    const updated = await this.prisma.appointment.update({
+      where: { id: existing.id },
+      data: { startsAt, endsAt },
+      include: includeRelations,
+    });
+    await this.audit(user, "RESCHEDULE", updated.id);
+    return mapAppointment(updated);
+  }
+
+  /** Bloqueia choque de horário do dentista e do paciente. */
+  private async assertFree(
+    user: AuthUser,
+    args: {
+      professionalId: string;
+      patientProfileId: string;
+      startsAt: Date;
+      endsAt: Date;
+      ignoreId?: string;
+      patientMessage: string;
+    },
+  ) {
+    const base: Prisma.AppointmentWhereInput = {
+      clinicId: user.clinicId,
+      deletedAt: null,
+      status: { in: BLOCKING_STATUSES },
+      startsAt: { lt: args.endsAt },
+      endsAt: { gt: args.startsAt },
+      ...(args.ignoreId ? { id: { not: args.ignoreId } } : {}),
+    };
+    const [dentist, patient] = await Promise.all([
+      this.prisma.appointment.findFirst({
+        where: { ...base, professionalId: args.professionalId },
+        select: { id: true },
+      }),
+      this.prisma.appointment.findFirst({
+        where: { ...base, patientProfileId: args.patientProfileId },
+        select: { id: true },
+      }),
+    ]);
+    if (dentist) throw new BadRequestException("Horário indisponível para o dentista");
+    if (patient) throw new BadRequestException(args.patientMessage);
   }
 
   /** Restringe a consulta ao paciente dono ou ao dentista responsável. */

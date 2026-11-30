@@ -18,11 +18,16 @@ export default function Cadastro() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!consent) {
+      setError("Para criar a conta, aceite a política de privacidade.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -31,7 +36,7 @@ export default function Cadastro() {
         email,
         senha,
         clinicSlug,
-        consent: true,
+        consent,
       });
       setCredentials(data);
       if (data.user.clinic?.slug) rememberClinicSlug(data.user.clinic.slug);
@@ -89,6 +94,22 @@ export default function Cadastro() {
               minLength={6}
             />
           </Field>
+
+          <label className="flex cursor-pointer items-start gap-2 text-xs text-ink-muted">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+            />
+            <span>
+              Li e aceito a{" "}
+              <Link to="/privacidade" target="_blank" className="font-medium text-primary hover:underline">
+                política de privacidade
+              </Link>{" "}
+              e autorizo o uso dos meus dados de saúde para o meu atendimento odontológico.
+            </span>
+          </label>
 
           {error ? <ErrorState message={error} /> : null}
 

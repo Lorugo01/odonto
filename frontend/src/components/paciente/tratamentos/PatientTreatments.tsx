@@ -149,7 +149,17 @@ export function PatientTreatments({
       ? offered.find((s) => s.name.toLowerCase() === wanted) ??
         offered.find((s) => s.name.toLowerCase().includes(wanted) || wanted.includes(s.name.toLowerCase()))
       : undefined;
-    if (match) pickService(match.serviceId);
+    if (match) {
+      pickService(match.serviceId);
+      toast.info(`Dente ${fdi} trazido do odontograma com "${match.name}".`);
+    } else {
+      setServiceId("");
+      toast.info(
+        draft.description
+          ? `Dente ${fdi} trazido do odontograma. "${draft.description}" não está entre os seus tratamentos: escolha o procedimento.`
+          : `Dente ${fdi} trazido do odontograma: escolha o procedimento.`,
+      );
+    }
     onDraftUsed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, loading]);

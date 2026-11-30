@@ -32,4 +32,9 @@ export class PatchAppointmentDto {
   @IsOptional()
   @IsEnum(AppointmentStatus, { message: "Situação inválida" })
   status?: AppointmentStatus;
+
+  /** Remarcação pela equipe: novo início, mantendo a duração da consulta. */
+  @IsOptional()
+  @IsISO8601({}, { message: "Horário inválido" })
+  startsAt?: string;
 }

@@ -1,12 +1,16 @@
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import { NestExpressApplication } from "@nestjs/platform-express";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
 import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 import { validationExceptionFactory } from "./common/pipes/validation-exception.factory";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { cors: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { cors: false });
+  // Atrás do proxy (Caddy/nginx), o IP real vem no X-Forwarded-For: sem isto o
+  // limite de tentativas valeria para todos os usuários juntos.
+  if (process.env.TRUST_PROXY) app.set("trust proxy", Number(process.env.TRUST_PROXY) || 1);
   // Fecha HTTP + Prisma ao receber SIGINT/SIGTERM (evita porta órfã no Windows)
   app.enableShutdownHooks();
   app.use(

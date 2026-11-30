@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Loader2, Lock, Mail } from "lucide-react";
 import { api } from "../services/api";
 import { useAuthStore } from "../store/auth";
-import { Usuario, isStaff } from "../types";
+import { Usuario, homePath } from "../types";
 import { btn } from "../utils/buttonStyles";
 import { ErrorState, Field, Input } from "../components/ui";
 import { ClinicMark } from "../components/brand/ClinicMark";
@@ -24,13 +24,13 @@ export default function Login() {
     setError(null);
     setLoading(true);
     try {
-      const { data } = await api.post<{ token: string; user: Usuario }>("/auth/login", {
+      const { data } = await api.post<{ token: string; refreshToken: string; user: Usuario }>("/auth/login", {
         email,
         senha,
       });
       setCredentials(data);
       if (data.user.clinic?.slug) rememberClinicSlug(data.user.clinic.slug);
-      navigate(isStaff(data.user) ? "/dashboard" : "/inicio", { replace: true });
+      navigate(homePath(data.user), { replace: true });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Falha no login");
     } finally {
@@ -87,6 +87,13 @@ export default function Login() {
             </div>
           </Field>
 
+          <Link
+            to="/esqueci-senha"
+            className="-mt-2 self-end text-xs font-medium text-primary hover:text-primary-hover"
+          >
+            Esqueci minha senha
+          </Link>
+
           {error ? <ErrorState message={error} /> : null}
 
           <button type="submit" disabled={loading} className={`${btn.primaryLg} w-full`}>
@@ -105,6 +112,9 @@ export default function Login() {
             className="text-center text-sm font-medium text-primary hover:text-primary-hover"
           >
             Sou paciente — criar conta
+          </Link>
+          <Link to="/privacidade" className="text-center text-xs text-ink-soft hover:text-ink-muted">
+            Política de privacidade
           </Link>
         </form>
       </div>

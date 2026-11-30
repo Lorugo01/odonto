@@ -1,21 +1,63 @@
 import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
-import { LoginDto, RegisterPatientDto } from "./dto/auth.dto";
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RefreshDto,
+  RegisterPatientDto,
+  ResetPasswordDto,
+} from "./dto/auth.dto";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { AuthUser, CurrentUser } from "../../common/decorators/current-user.decorator";
+
+/** Limite mais curto nas rotas que aceitam senha ou disparam e-mail. */
+const STRICT = { global: { ttl: 60_000, limit: 10 } };
 
 @Controller("auth")
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post("login")
+  @Throttle(STRICT)
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
   }
 
   @Post("register-patient")
+  @Throttle(STRICT)
   register(@Body() dto: RegisterPatientDto) {
     return this.auth.registerPatient(dto);
+  }
+
+  @Post("refresh")
+  refresh(@Body() dto: RefreshDto) {
+    return this.auth.refresh(dto);
+  }
+
+  @Post("logout")
+  logout(@Body() dto: RefreshDto) {
+    return this.auth.logout(dto);
+  }
+
+  @Post("forgot-password")
+  @Throttle({ global: { ttl: 60_000, limit: 5 } })
+  forgot(@Body() dto: ForgotPasswordDto) {
+    return this.auth.forgotPassword(dto);
+  }
+
+  @Post("reset-password")
+  @Throttle(STRICT)
+  reset(@Body() dto: ResetPasswordDto) {
+    return this.auth.resetPassword(dto);
+  }
+
+  @Post("change-password")
+  @UseGuards(JwtAuthGuard)
+  @Throttle(STRICT)
+  changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto) {
+    return this.auth.changePassword(user.userId, dto);
   }
 
   @Get("me")

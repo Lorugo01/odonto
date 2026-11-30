@@ -41,6 +41,19 @@ async function main() {
       email: "admin@sorriso.com",
       name: "Ana Admin",
       passwordHash,
+    },
+  });
+  // A administradora da clínica não administra a plataforma.
+  await prisma.user.update({ where: { id: admin.id }, data: { isPlatformAdmin: false } });
+
+  // Administrador geral do SaaS: sem vínculo com clínica, gerencia os clientes.
+  await prisma.user.upsert({
+    where: { email: "plataforma@odonto.app" },
+    update: { isPlatformAdmin: true },
+    create: {
+      email: "plataforma@odonto.app",
+      name: "Administração da Plataforma",
+      passwordHash,
       isPlatformAdmin: true,
     },
   });
@@ -212,8 +225,9 @@ async function main() {
     create: { clinicId: clinic.id, patientProfileId: profile.id },
   });
 
+  // 09:00: a Helena ocupa o Dr. Carlos às 10:00 do mesmo dia.
   const start = new Date();
-  start.setHours(10, 0, 0, 0);
+  start.setHours(9, 0, 0, 0);
   const existingAppt = await prisma.appointment.findFirst({
     where: { clinicId: clinic.id, patientProfileId: profile.id, startsAt: start },
   });
@@ -232,16 +246,18 @@ async function main() {
   }
 
   const existingDoc = await prisma.document.findFirst({
-    where: { clinicId: clinic.id, patientProfileId: profile.id, title: "Receita - higiene" },
+    where: { clinicId: clinic.id, patientProfileId: profile.id, type: "ARQUIVO" },
   });
   if (!existingDoc) {
+    // Arquivo anexado (link externo), não um documento emitido pelo sistema.
     await prisma.document.create({
       data: {
         clinicId: clinic.id,
         patientProfileId: profile.id,
-        title: "Receita - higiene",
-        type: "receita",
-        url: "https://example.com/receita.pdf",
+        authorUserId: professional.userId,
+        title: "Guia de higiene bucal (PDF)",
+        type: "ARQUIVO",
+        url: "https://example.com/guia-higiene.pdf",
       },
     });
   }
@@ -605,7 +621,23 @@ async function main() {
     signedAt: daysFromToday(-2, 10, 20),
   });
 
+  // Trilha de auditoria de exemplo, para a tela não abrir vazia.
+  const hasAudit = await prisma.auditLog.count({ where: { clinicId: clinic.id } });
+  if (!hasAudit) {
+    await prisma.auditLog.createMany({
+      data: [
+        { clinicId: clinic.id, userId: reception.id, action: "CREATE", entity: "Appointment", entityId: todayAppt.id, createdAt: daysFromToday(-3, 9, 12) },
+        { clinicId: clinic.id, userId: dentistUser.id, action: "UPDATE_CHART_ODONTOGRAM", entity: "Patient", entityId: helenaProfile.id, createdAt: daysFromToday(-2, 10, 5) },
+        { clinicId: clinic.id, userId: dentistUser.id, action: "SEND", entity: "TreatmentPlan", entityId: approvedPlan.id, createdAt: daysFromToday(-2, 10, 10) },
+        { clinicId: clinic.id, userId: helenaUser.id, action: "APPROVED", entity: "TreatmentPlan", entityId: approvedPlan.id, createdAt: daysFromToday(-2, 18, 40) },
+        { clinicId: clinic.id, userId: dentistUser.id, action: "SIGN", entity: "ClinicalNote", createdAt: daysFromToday(-2, 10, 20) },
+        { clinicId: clinic.id, userId: dentistUser.id, action: "SEND", entity: "TreatmentPlan", entityId: sentPlan.id, createdAt: daysFromToday(-1, 16, 0) },
+      ],
+    });
+  }
+
   console.log("Seed ok. Logins (senha: senha123):");
+  console.log("  plataforma@odonto.app (administração geral: clínicas-clientes)");
   console.log("  admin@sorriso.com (administradora + dentista)");
   console.log("  dentista@sorriso.com");
   console.log("  recepcao@sorriso.com");

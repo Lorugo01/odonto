@@ -106,6 +106,7 @@ model User {
   patientProfile   PatientProfile?
   professionals    Professional[]
   refreshTokens    RefreshToken[]
+  passwordTokens   PasswordToken[]
   auditLogs        AuditLog[]
   authoredNotes    ClinicalNote[]
   issuedDocuments  Document[]
@@ -120,6 +121,27 @@ model RefreshToken {
   expiresAt DateTime
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum PasswordTokenPurpose {
+  /// "Esqueci a senha"
+  RESET
+  /// Convite: primeiro acesso de quem foi cadastrado por outra pessoa
+  INVITE
+}
+
+/// Link de uso único para definir a senha. Só o hash do token fica no banco.
+model PasswordToken {
+  id        String               @id @default(cuid())
+  userId    String
+  tokenHash String               @unique
+  purpose   PasswordTokenPurpose
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime             @default(now())
+  user      User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }

@@ -13,8 +13,9 @@ import { JwtStrategy } from "./strategies/jwt.strategy";
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>("JWT_SECRET", "default-secret"),
-        signOptions: { expiresIn: "7d" },
+        secret: config.getOrThrow<string>("JWT_SECRET"),
+        // Token de acesso curto; a sessão continua pelo refresh token.
+        signOptions: { expiresIn: config.get<string>("ACCESS_TOKEN_TTL") ?? "15m" },
       }),
     }),
   ],

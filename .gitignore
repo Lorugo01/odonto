@@ -14,3 +14,7 @@ frontend/dist
 .cursor
 *.tsbuildinfo
 .expo
+
+# Produção: segredos e cópias do banco
+deploy/.env.prod
+backups/

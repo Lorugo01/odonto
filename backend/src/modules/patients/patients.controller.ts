@@ -17,6 +17,20 @@ export class PatientsController {
     return this.patients.list(user, status === "ARCHIVED" ? "ARCHIVED" : "ACTIVE");
   }
 
+  /** LGPD: o próprio paciente baixa os dados que a clínica guarda sobre ele. */
+  @Get("me/export")
+  @Roles("PATIENT")
+  exportMine(@CurrentUser() user: AuthUser) {
+    return this.patients.exportData(user, null);
+  }
+
+  /** LGPD: atendimento a pedido de acesso feito à clínica. */
+  @Get(":id/export")
+  @Roles("CLINIC_ADMIN")
+  exportPatient(@CurrentUser() user: AuthUser, @Param("id") id: string) {
+    return this.patients.exportData(user, id);
+  }
+
   @Get(":id")
   get(@CurrentUser() user: AuthUser, @Param("id") id: string) {
     return this.patients.get(user, id);

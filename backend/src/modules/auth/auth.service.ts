@@ -4,18 +4,40 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
+import { PasswordTokenPurpose } from "@prisma/client";
 import * as bcrypt from "bcrypt";
+import { createHash, randomBytes } from "crypto";
+import { MailService } from "../mail/mail.service";
 import { PrismaService } from "../../prisma/prisma.service";
 import { primaryRole } from "../../common/utils/permissions.util";
 import { clinicSettingsDto, loadClinicBranding } from "../clinic/clinic.util";
-import { LoginDto, RegisterPatientDto } from "./dto/auth.dto";
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RefreshDto,
+  RegisterPatientDto,
+  ResetPasswordDto,
+} from "./dto/auth.dto";
+
+const REFRESH_DAYS = 30;
+const RESET_TTL_MIN = 60;
+const INVITE_TTL_DAYS = 7;
+
+/** O banco guarda só o hash: um vazamento da tabela não entrega tokens válidos. */
+export function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly mail: MailService,
+    private readonly config: ConfigService,
   ) {}
 
   async login(dto: LoginDto) {
@@ -26,7 +48,105 @@ export class AuthService {
     if (!user) throw new UnauthorizedException("Credenciais inválidas");
     const ok = await bcrypt.compare(dto.senha, user.passwordHash);
     if (!ok) throw new UnauthorizedException("Credenciais inválidas");
+    if (!user.isPlatformAdmin && !user.roles.some((r) => r.clinic.status === "ACTIVE")) {
+      throw new UnauthorizedException("Acesso suspenso. Fale com a sua clínica.");
+    }
     return this.issue(user.id);
+  }
+
+  /** Troca o refresh token por um novo par (rotação: o antigo deixa de valer). */
+  async refresh(dto: RefreshDto) {
+    const row = await this.prisma.refreshToken.findUnique({
+      where: { tokenHash: hashToken(dto.refreshToken) },
+    });
+    if (!row || row.expiresAt <= new Date()) {
+      if (row) await this.prisma.refreshToken.delete({ where: { id: row.id } });
+      throw new UnauthorizedException("Sessão expirada");
+    }
+    await this.prisma.refreshToken.delete({ where: { id: row.id } });
+    return this.issue(row.userId);
+  }
+
+  async logout(dto: RefreshDto) {
+    await this.prisma.refreshToken.deleteMany({
+      where: { tokenHash: hashToken(dto.refreshToken) },
+    });
+    return { ok: true };
+  }
+
+  /** Sempre responde igual, exista ou não o e-mail, para não revelar cadastros. */
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email.toLowerCase() } });
+    if (user) {
+      const link = await this.createPasswordLink(user.id, "RESET");
+      await this.mail.send({
+        to: user.email,
+        subject: "Redefinição de senha",
+        text:
+          `Olá, ${user.name}.\n\nPara criar uma nova senha, acesse o link abaixo ` +
+          `(válido por ${RESET_TTL_MIN} minutos):\n${link}\n\n` +
+          "Se você não pediu a troca, ignore este e-mail: sua senha continua a mesma.",
+      });
+    }
+    return { ok: true };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const row = await this.prisma.passwordToken.findUnique({
+      where: { tokenHash: hashToken(dto.token) },
+    });
+    if (!row || row.usedAt || row.expiresAt <= new Date()) {
+      throw new BadRequestException("Link inválido ou expirado. Peça um novo.");
+    }
+    const passwordHash = await bcrypt.hash(dto.senha, 10);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: row.userId }, data: { passwordHash } }),
+      this.prisma.passwordToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
+      // Senha nova derruba as sessões abertas em outros aparelhos.
+      this.prisma.refreshToken.deleteMany({ where: { userId: row.userId } }),
+    ]);
+    return this.issue(row.userId);
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!(await bcrypt.compare(dto.senhaAtual, user.passwordHash))) {
+      throw new BadRequestException("Senha atual incorreta");
+    }
+    const passwordHash = await bcrypt.hash(dto.novaSenha, 10);
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
+      this.prisma.refreshToken.deleteMany({ where: { userId } }),
+    ]);
+    return this.issue(userId);
+  }
+
+  /** Convite por e-mail para quem foi cadastrado por outra pessoa definir a senha. */
+  async sendInvite(userId: string, clinicName: string) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const link = await this.createPasswordLink(userId, "INVITE");
+    await this.mail.send({
+      to: user.email,
+      subject: `Seu acesso a ${clinicName}`,
+      text:
+        `Olá, ${user.name}.\n\nVocê recebeu acesso ao sistema de ${clinicName}. ` +
+        `Crie sua senha pelo link abaixo (válido por ${INVITE_TTL_DAYS} dias):\n${link}`,
+    });
+    // O link só volta para a tela quando não há SMTP (desenvolvimento). Com
+    // e-mail configurado, ninguém além do convidado vê o link de senha.
+    return this.mail.configured ? null : link;
+  }
+
+  private async createPasswordLink(userId: string, purpose: PasswordTokenPurpose) {
+    const token = randomBytes(32).toString("hex");
+    const ttlMs = purpose === "RESET" ? RESET_TTL_MIN * 60_000 : INVITE_TTL_DAYS * 86_400_000;
+    // Um link por vez: pedidos novos invalidam os anteriores ainda não usados.
+    await this.prisma.passwordToken.deleteMany({ where: { userId, usedAt: null } });
+    await this.prisma.passwordToken.create({
+      data: { userId, tokenHash: hashToken(token), purpose, expiresAt: new Date(Date.now() + ttlMs) },
+    });
+    const appUrl = this.config.get<string>("APP_URL") ?? "http://localhost:5173";
+    return `${appUrl}/redefinir-senha?token=${token}`;
   }
 
   async registerPatient(dto: RegisterPatientDto) {
@@ -65,7 +185,17 @@ export class AuthService {
   private async issue(userId: string) {
     const user = await this.buildUser(userId);
     const token = await this.jwt.signAsync({ sub: userId, clinicId: user.clinicId });
-    return { token, user };
+    const refreshToken = randomBytes(32).toString("hex");
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash: hashToken(refreshToken),
+        expiresAt: new Date(Date.now() + REFRESH_DAYS * 86_400_000),
+      },
+    });
+    // Limpeza oportunista das sessões vencidas deste usuário.
+    await this.prisma.refreshToken.deleteMany({ where: { userId, expiresAt: { lt: new Date() } } });
+    return { token, refreshToken, user };
   }
 
   private async buildUser(userId: string) {
@@ -74,11 +204,12 @@ export class AuthService {
       include: { roles: { include: { clinic: true } } },
     });
     if (!user) throw new UnauthorizedException();
-    // Clínica ativa: a primeira em que o usuário tem papel de equipe.
-    const staff = user.roles.find((r) => r.role !== "PATIENT");
-    const active = staff ?? user.roles[0];
+    // Clínica ativa: a primeira (não suspensa) em que o usuário tem papel de equipe.
+    const usable = user.roles.filter((r) => r.clinic.status === "ACTIVE");
+    const staff = usable.find((r) => r.role !== "PATIENT");
+    const active = staff ?? usable[0];
     const clinicId = active?.clinicId ?? "";
-    const roles = user.roles.filter((r) => r.clinicId === clinicId).map((r) => r.role);
+    const roles = usable.filter((r) => r.clinicId === clinicId).map((r) => r.role);
     const clinic = active?.clinic;
     const branding = clinicId ? await this.loadBranding(clinicId, clinic) : null;
     return {

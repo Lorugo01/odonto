@@ -17,6 +17,7 @@ const titles: Record<string, { title: string; subtitle?: string }> = {
   "/consultas": { title: "Consultas", subtitle: "Histórico e status" },
   "/agendar": { title: "Solicitar consulta", subtitle: "Escolha o profissional e o tratamento" },
   "/meus-documentos": { title: "Documentos", subtitle: "Arquivos da clínica" },
+  "/meus-orcamentos": { title: "Orçamentos", subtitle: "Propostas de tratamento para você aprovar" },
 };
 
 export function AppLayout() {

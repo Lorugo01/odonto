@@ -1,6 +1,7 @@
 import { ReactNode, useMemo } from "react";
 import { NavLink } from "react-router-dom";
 import {
+  Building2,
   CalendarDays,
   CalendarPlus,
   FileText,
@@ -51,6 +52,9 @@ export function useNavLinks() {
       links.push({ to: "/equipe", label: "Equipe", icon: <UserCog {...iconProps} /> });
       links.push({ to: "/configuracoes", label: "Aparência", icon: <Palette {...iconProps} /> });
       links.push({ to: "/auditoria", label: "Auditoria", icon: <ShieldCheck {...iconProps} /> });
+    }
+    if (user.isPlatformAdmin) {
+      links.push({ to: "/plataforma", label: "Plataforma", icon: <Building2 {...iconProps} /> });
     }
     return links;
   }, [user]);

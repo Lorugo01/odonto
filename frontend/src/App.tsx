@@ -4,6 +4,9 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { BrandTheme } from "./components/brand/BrandTheme";
 import Login from "./pages/Login";
 import Cadastro from "./pages/Cadastro";
+import EsqueciSenha from "./pages/EsqueciSenha";
+import Privacidade from "./pages/Privacidade";
+import RedefinirSenha from "./pages/RedefinirSenha";
 import { DefaultRedirect } from "./pages/DefaultRedirect";
 import Dashboard from "./pages/Dashboard";
 import Agenda from "./pages/Agenda";
@@ -20,6 +23,9 @@ import Agendar from "./pages/Agendar";
 import MeusDocumentos from "./pages/MeusDocumentos";
 import Auditoria from "./pages/Auditoria";
 import MeusOrcamentos from "./pages/MeusOrcamentos";
+import { PlatformLayout } from "./pages/plataforma/PlatformLayout";
+import PlataformaClinicas from "./pages/plataforma/PlataformaClinicas";
+import PlataformaClinica from "./pages/plataforma/PlataformaClinica";
 
 export default function App() {
   return (
@@ -28,9 +34,17 @@ export default function App() {
       <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/cadastro" element={<Cadastro />} />
+      <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+      <Route path="/privacidade" element={<Privacidade />} />
+      <Route path="/redefinir-senha" element={<RedefinirSenha />} />
       <Route element={<ProtectedRoute />}>
         {/* Fora do AppLayout: a folha de impressão não leva menu nem cabeçalho */}
         <Route path="/documentos/:id/imprimir" element={<DocumentoImpressao />} />
+        {/* Administração geral do SaaS: layout próprio, fora da clínica */}
+        <Route element={<PlatformLayout />}>
+          <Route path="/plataforma" element={<PlataformaClinicas />} />
+          <Route path="/plataforma/clinicas/:id" element={<PlataformaClinica />} />
+        </Route>
         <Route element={<AppLayout />}>
           <Route path="/" element={<DefaultRedirect />} />
           <Route path="/dashboard" element={<Dashboard />} />

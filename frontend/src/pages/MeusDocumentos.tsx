@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, FileText, Printer } from "lucide-react";
+import { Download, ExternalLink, FileText, Printer } from "lucide-react";
+import { downloadJson } from "../utils/download";
+import { btn } from "../utils/buttonStyles";
 import { api } from "../services/api";
 import { safeHttpUrl } from "../utils/url";
 import { documentPrintPath } from "../utils/documents";
@@ -38,18 +40,22 @@ export default function MeusDocumentos() {
 
   if (items.length === 0) {
     return (
-      <Card>
-        <EmptyState
-          icon={<FileText size={28} />}
-          title="Nenhum documento"
-          description="Receitas, atestados e exames enviados pela clínica aparecem aqui."
-        />
-      </Card>
+      <div className="flex flex-col gap-3">
+        <ExportMyData />
+        <Card>
+          <EmptyState
+            icon={<FileText size={28} />}
+            title="Nenhum documento"
+            description="Receitas, atestados e exames enviados pela clínica aparecem aqui."
+          />
+        </Card>
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-3">
+      <ExportMyData />
       {items.map((d) => {
         const href = safeHttpUrl(d.url);
         return (
@@ -91,6 +97,28 @@ export default function MeusDocumentos() {
         </Card>
         );
       })}
+    </div>
+  );
+}
+
+/** LGPD: o paciente baixa a cópia de todos os seus dados nesta clínica. */
+function ExportMyData() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink-muted">
+      <span>Você tem direito a uma cópia dos seus dados (LGPD).</span>
+      <button
+        type="button"
+        className={btn.secondarySm}
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void downloadJson("/patients/me/export", "meus-dados.json").finally(() => setBusy(false));
+        }}
+      >
+        <Download size={13} />
+        Baixar meus dados
+      </button>
     </div>
   );
 }

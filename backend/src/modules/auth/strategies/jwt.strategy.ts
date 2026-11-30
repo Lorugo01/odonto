@@ -20,7 +20,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: config.get<string>("JWT_SECRET", "default-secret"),
+      secretOrKey: config.getOrThrow<string>("JWT_SECRET"),
       passReqToCallback: true,
     });
   }
@@ -36,10 +36,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const header = req.headers["x-clinic-id"];
     const requested = Array.isArray(header) ? header[0] : header;
+    // Clínica suspensa pela plataforma deixa de dar acesso imediatamente.
+    const usable = user.roles.filter((r) => r.clinic.status === "ACTIVE");
     const membership =
-      user.roles.find((r) => r.clinicId === requested) ??
-      user.roles.find((r) => r.clinicId === payload.clinicId) ??
-      user.roles[0];
+      usable.find((r) => r.clinicId === requested) ??
+      usable.find((r) => r.clinicId === payload.clinicId) ??
+      usable[0];
 
     if (!membership && !user.isPlatformAdmin) {
       throw new UnauthorizedException("Acesso não autorizado");
@@ -48,7 +50,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // Papéis são acumuláveis: carrega todos os vínculos do usuário na clínica
     // ativa (ex.: administrador que também atende como dentista).
     const clinicId = membership?.clinicId ?? payload.clinicId;
-    const roles = user.roles.filter((r) => r.clinicId === clinicId).map((r) => r.role);
+    const roles = usable.filter((r) => r.clinicId === clinicId).map((r) => r.role);
 
     return {
       userId: user.id,

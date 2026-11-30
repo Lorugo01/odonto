@@ -386,7 +386,7 @@ export default function Pacientes() {
                     <TD className="hidden whitespace-nowrap text-ink-muted md:table-cell">
                       {age === null ? "—" : `${age} anos`}
                     </TD>
-                    <TD className="hidden text-ink-muted sm:table-cell">{p.phone ?? "—"}</TD>
+                    <TD className="hidden text-ink-muted sm:table-cell">{p.phone ? maskPhone(p.phone) : "—"}</TD>
                     <TD className="hidden tabular-nums text-ink-muted lg:table-cell">{formatCpf(p.cpf)}</TD>
                     <TD className="hidden text-ink-muted md:table-cell">
                       {p.lastVisitAt ? dateFmt.format(new Date(p.lastVisitAt)) : "—"}

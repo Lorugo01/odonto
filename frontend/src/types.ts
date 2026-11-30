@@ -73,6 +73,15 @@ export function hasRole(source: RoleSource, ...roles: Role[]): boolean {
 }
 
 /** Pertence à equipe da clínica (qualquer papel que não seja paciente). */
+/** Tela inicial de cada perfil após o login. */
+export function homePath(user: Usuario): string {
+  // hasRole libera tudo para o admin da plataforma; aqui contam só os vínculos reais.
+  const own = user.roles ?? [];
+  if (own.some((r) => r !== "PATIENT")) return "/dashboard";
+  if (own.includes("PATIENT")) return "/inicio";
+  return user.isPlatformAdmin ? "/plataforma" : "/inicio";
+}
+
 export function isStaff(source: RoleSource): boolean {
   return hasRole(source, "CLINIC_ADMIN", "DENTIST", "RECEPTION");
 }

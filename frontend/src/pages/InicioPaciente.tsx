@@ -36,6 +36,7 @@ const hourFmt = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-d
 
 export default function InicioPaciente() {
   const firstName = useAuthStore((s) => s.user?.name?.split(" ")[0] ?? "");
+  const clinicName = useAuthStore((s) => s.user?.clinicName ?? "");
   const [data, setData] = useState<PatientHome | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -56,7 +57,7 @@ export default function InicioPaciente() {
 
       <Card className="bg-primary-soft/60">
         <p className="text-sm text-ink-muted">Olá{firstName ? `, ${firstName}` : ""}</p>
-        <p className="text-lg font-bold text-ink">Bem-vindo à Clínica</p>
+        <p className="text-lg font-bold text-ink">Bem-vindo(a) à {clinicName || "clínica"}</p>
       </Card>
 
       {(data?.pendingBudgets?.length ?? 0) > 0 ? (

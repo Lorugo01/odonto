@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CalendarDays,
   ClipboardList,
+  Download,
   FileText,
   History,
   Loader2,
@@ -15,6 +16,7 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { api } from "../services/api";
+import { downloadJson } from "../utils/download";
 import { canSeeClinicalNotes } from "../types";
 import { useAuthStore } from "../store/auth";
 import { btn } from "../utils/buttonStyles";
@@ -268,7 +270,7 @@ export default function PacienteDetalhe() {
         </div>
         {chart.phoneMobile ? (
           <div className="flex items-center gap-2 text-sm text-ink-muted">
-            {chart.phoneMobile}
+            {maskPhone(chart.phoneMobile)}
             {whatsapp ? (
               <a
                 href={whatsapp}
@@ -281,6 +283,21 @@ export default function PacienteDetalhe() {
               </a>
             ) : null}
           </div>
+        ) : null}
+        {user && user.roles.includes("CLINIC_ADMIN") && id ? (
+          <button
+            type="button"
+            className={`${btn.ghostSm} ml-auto`}
+            title="Cópia dos dados do paciente (pedido de acesso pela LGPD)"
+            onClick={() =>
+              void downloadJson(`/patients/${id}/export`, `dados-${chart.name || "paciente"}.json`).catch(
+                (e: unknown) => toast.error(e instanceof Error ? e.message : "Não foi possível exportar"),
+              )
+            }
+          >
+            <Download size={14} />
+            Exportar dados
+          </button>
         ) : null}
         {alerts.length > 0 ? (
           <div className="flex w-full flex-wrap items-center gap-1.5 rounded-lg border border-danger/30 bg-danger-soft px-3 py-2">
@@ -312,7 +329,15 @@ export default function PacienteDetalhe() {
       ) : null}
 
       {tab === "documentos" && id ? (
-        <PatientDocuments patientProfileId={id} appointments={appointments} />
+        <PatientDocuments
+          patientProfileId={id}
+          appointments={appointments}
+          allergies={{
+            antibiotic: chart.allergyAntibiotic,
+            anesthetic: chart.allergyAnesthetic,
+            details: chart.allergyDetails,
+          }}
+        />
       ) : null}
 
       {tab === "historico" ? (
@@ -377,20 +402,23 @@ export default function PacienteDetalhe() {
               </Field>
               <Field label="Tel. residencial">
                 <Input
-                  value={chart.phoneHome ?? ""}
-                  onChange={(e) => set("phoneHome", e.target.value || null)}
+                  inputMode="tel"
+                  value={chart.phoneHome ? maskPhone(chart.phoneHome) : ""}
+                  onChange={(e) => set("phoneHome", maskPhone(e.target.value) || null)}
                 />
               </Field>
               <Field label="Tel. com.">
                 <Input
-                  value={chart.phoneWork ?? ""}
-                  onChange={(e) => set("phoneWork", e.target.value || null)}
+                  inputMode="tel"
+                  value={chart.phoneWork ? maskPhone(chart.phoneWork) : ""}
+                  onChange={(e) => set("phoneWork", maskPhone(e.target.value) || null)}
                 />
               </Field>
               <Field label="Cel.">
                 <Input
-                  value={chart.phoneMobile ?? ""}
-                  onChange={(e) => set("phoneMobile", e.target.value || null)}
+                  inputMode="tel"
+                  value={chart.phoneMobile ? maskPhone(chart.phoneMobile) : ""}
+                  onChange={(e) => set("phoneMobile", maskPhone(e.target.value) || null)}
                 />
               </Field>
               <Field label="E-mail">
@@ -462,8 +490,14 @@ export default function PacienteDetalhe() {
             </div>
           </Card>
 
-          <Card className="space-y-4">
-            <CardHeader title="Anamnese" icon={<ClipboardList size={18} />} className="mb-0" />
+          <Card>
+            <fieldset disabled={!showNotes} className="space-y-4 disabled:opacity-80">
+            <CardHeader
+              title="Anamnese"
+              subtitle={showNotes ? undefined : "Somente o dentista ou o administrador altera a anamnese."}
+              icon={<ClipboardList size={18} />}
+              className="mb-0"
+            />
 
             <div className="space-y-2">
               <p className="text-sm font-medium text-ink">Alergia</p>
@@ -511,12 +545,17 @@ export default function PacienteDetalhe() {
                 onChange={(e) => set("observations", e.target.value || null)}
               />
             </Field>
+            </fieldset>
           </Card>
 
           <Card className="space-y-3">
             <CardHeader
               title="Odontograma"
-              subtitle="Numeração FDI. Marque status por dente ou por face e salve a ficha para persistir."
+              subtitle={
+                showNotes
+                  ? "Numeração FDI. Marque status por dente ou por face e salve a ficha para persistir."
+                  : "Numeração FDI. Somente o dentista ou o administrador altera o odontograma."
+              }
               icon={<Smile size={18} />}
               className="mb-0"
               actions={
@@ -528,7 +567,8 @@ export default function PacienteDetalhe() {
             />
             <Odontogram
               value={chart.odontogram}
-              onChange={(odontogram) => set("odontogram", odontogram)}
+              readOnly={!showNotes}
+              onChange={showNotes ? (odontogram) => set("odontogram", odontogram) : undefined}
               onAddToPlan={
                 showNotes
                   ? (draft) => {
@@ -556,10 +596,12 @@ export default function PacienteDetalhe() {
               placeholder="Descreva o plano de tratamento..."
               value={chart.treatmentPlan ?? ""}
               onChange={(e) => set("treatmentPlan", e.target.value || null)}
+              disabled={!showNotes}
             />
             <div className="flex justify-end">
               <Field label="Data" className="w-44">
                 <Input
+                  disabled={!showNotes}
                   type="date"
                   value={chart.planDate ?? ""}
                   onChange={(e) => set("planDate", e.target.value || null)}
