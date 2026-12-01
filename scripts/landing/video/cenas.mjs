@@ -89,6 +89,7 @@ async function openTuesday(page, human) {
   await human.think(600);
 }
 
+let lastVerifyCode = null;
 const cardOf = async (page, name) => (await el(page, name, "a")).evaluateHandle((a) => a.closest(".group\\/card"));
 
 const scenes = {
@@ -317,41 +318,156 @@ const scenes = {
         return null;
       };
     });
+    const dialogBtn = (text) => btn(page, text, "[role=dialog]");
     await record(page, out("08-documentos"), async () => {
+      human.pace = 0.7;
       await human.click(await btn(page, "Documentos", "main nav"));
-      // Uma receita de verdade: preenche, emite e mostra o documento com o timbre.
-      human.pace = 0.3;
-      await human.type(await page.$('input[placeholder^="Nome e concentração"]'), "Ibuprofeno 600mg");
-      await human.type(await page.$('[placeholder^="Tomar 1 cápsula"]'), "De 8 em 8 horas, 3 dias.");
-      human.pace = 0.6;
-      await human.click(await btn(page, "Emitir e imprimir"));
-      await page.waitForSelector("article header", { timeout: 10000 });
+      await human.click(await btn(page, "Emitir documento"));
+      await page.waitForSelector("[role=dialog] select", { timeout: 10000 });
+      await human.think(250);
+      // Os tipos de documento (receita, atestado, declaração...).
+      const types = await (await el(page, "Atestado", "[role=dialog] button")).evaluateHandle((b) => b.parentElement);
+      await human.point(types, 2600);
+      // Receita pronta a partir de um modelo salvo.
+      mark("modelo");
+      const tplSelect = await page.evaluateHandle(() =>
+        [...document.querySelectorAll("[role=dialog] select")].find((s) => s.textContent.includes("Escolher modelo")),
+      );
+      await selectOption(human, tplSelect.asElement(), "Pós-extração");
+      await human.think(500);
+      mark("previa");
+      await human.click(await dialogBtn("Pré-visualizar"));
+      await page.waitForSelector("[role=dialog] article", { timeout: 10000 });
+      await human.think(300);
+      await human.point(await page.$("[role=dialog] article"), 1100);
+      mark("emitir");
+      await human.click(await dialogBtn("Emitir e imprimir"));
+      await page.waitForFunction(() => !document.querySelector("[role=dialog]") && document.querySelector("article header"), {
+        timeout: 10000,
+      });
       mark("impresso");
       await human.think(300);
-      const doc = await page.$("article");
-      await focus(page, await page.$("article header"), 1.45);
-      await human.point(doc, 900);
+      // Código de verificação no rodapé da folha.
+      const code = await el(page, "Confira a autenticidade", "p");
+      await human.scrollIntoView(code, { margin: 260 });
+      mark("codigo");
+      await focus(page, code, 2.2);
+      await human.point(code, 900);
       await unfocus(page);
-      await human.click(await btn(page, "Voltar"));
-      await page.waitForSelector("main nav", { timeout: 10000 });
-      await human.click(await btn(page, "Documentos", "main nav"));
-      human.pace = 0.3;
-      await human.type(await page.$('input[placeholder^="Nome e concentração"]'), "Amoxicilina 500mg");
-      human.pace = 0.75;
+      lastVerifyCode = await code.evaluate((p) => p.querySelector("strong")?.textContent?.trim());
+    });
+    await page.close();
+  },
+
+  async "08a-anular"() {
+    const helena = await patientId("Helena");
+    const { page, human } = await open(DESKTOP, { email: "dentista@sorriso.com", start: [1150, 420] });
+    await go(page, `/pacientes/${helena}`);
+    await (await btn(page, "Documentos", "main nav")).click();
+    await page.waitForSelector("main li button", { timeout: 10000 });
+    await sleep(600);
+    const dialogBtn = (text) => btn(page, text, "[role=dialog]");
+    await record(page, out("08a-anular"), async () => {
+      human.pace = 0.7;
+      await human.think(200);
+      // Anula um documento antigo, com o motivo.
+      const anular = [];
+      for (const v of await page.$$("main li button")) {
+        if ((await v.evaluate((x) => x.textContent.trim())) === "Anular") anular.push(v);
+      }
+      await human.click(anular[1] ?? anular[0]);
+      await page.waitForSelector("[role=dialog] textarea, [role=dialog] input", { timeout: 10000 });
+      human.pace = 0.35;
+      await human.type(await page.$("[role=dialog] textarea, [role=dialog] input"), "Dose digitada errada.");
+      human.pace = 0.7;
+      await human.click(await dialogBtn("Anular"));
+      await human.think(600);
+      mark("anulado");
+      await human.click(await btn(page, "Mostrar anulados"));
+      await human.think(400);
+      const badge = await (await el(page, "Anulado", "main li span")).evaluateHandle((e) => e.closest("li") ?? e);
+      await focus(page, badge, 1.6);
+      await human.point(badge, 700);
+      await unfocus(page);
+      // Alergia: o sistema avisa antes de emitir.
       mark("alerta");
+      await human.click(await btn(page, "Emitir documento"));
+      await page.waitForSelector('[role=dialog] input[placeholder^="Nome e concentração"]', { timeout: 10000 });
+      human.pace = 0.3;
+      await human.type(await page.$('[role=dialog] input[placeholder^="Nome e concentração"]'), "Amoxicilina 500 mg");
+      human.pace = 0.75;
       const box = await el(page, "Estou ciente", "label");
+      await human.scrollIntoView(box, { margin: 200 });
+      mark("aviso");
       await focus(page, box, 1.5);
-      await human.point(box, 1200);
+      await human.point(box, 1100);
       await unfocus(page);
+      await human.click(await dialogBtn("Cancelar"));
+      // Arquivos e espaço do plano.
       mark("arquivos");
-      await wheel(page, -2500, 4);
       await human.click(await btn(page, "Arquivos", "main nav"));
+      await page.waitForSelector("main li img", { timeout: 10000 });
       const thumb = await page.$("main li img");
       await focus(page, thumb, 1.7);
       await human.point(thumb, 1100);
       await unfocus(page);
+      mark("espaco");
+      // Linha "x de 20 GB usados" + barra (o componente StorageUsage).
+      const bar = await (await el(page, "GB usados", "main span")).evaluateHandle((e) => e.parentElement?.parentElement ?? e);
+      await human.scrollIntoView(bar, { margin: 260 });
+      await focus(page, bar, 1.9);
+      await human.point(bar, 2400);
+      await unfocus(page);
     });
     await page.close();
+  },
+
+  async "08v-verificar"() {
+    let code = lastVerifyCode;
+    if (!code) {
+      const helena = await patientId("Helena");
+      const docs = await api(await s("dentista@sorriso.com"), "GET", `/documents?patientProfileId=${helena}&status=valid`);
+      code = docs.find((d) => d.verifyCode)?.verifyCode;
+    }
+    const { page, human } = await open(PHONE, { start: [300, 700] });
+    await go(page, `/verificar/${code}`);
+    await record(page, out("08v-verificar"), async () => {
+      await human.think(300);
+      await human.point(await el(page, "Documento válido"), 1200);
+      await human.think(900);
+    });
+    await page.close();
+  },
+
+  async "13-clinicas"() {
+    const { page, human } = await open(DESKTOP, { email: "dentista@sorriso.com", start: [1100, 400] });
+    await go(page, "/");
+    await record(page, out("13-clinicas"), async () => {
+      human.pace = 0.8;
+      const sel = await page.$('header select[title="Trocar de clínica"]');
+      await focus(page, sel, 1.8);
+      await human.point(sel, 600);
+      mark("troca");
+      await human.click(sel);
+      const value = await sel.evaluate((x) => [...x.options].find((o) => o.textContent.includes("Odonto Centro"))?.value);
+      await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), sel.select(value)]);
+      await human.think(300);
+      mark("outra");
+      await human.think(900);
+      await human.click(await btn(page, "Pacientes", "aside"));
+      await human.think(500);
+      mark("paciente");
+      const row = await (await el(page, "Helena Costa", "main td div")).evaluateHandle((e) => e.closest("tr"));
+      await human.point(row, 700);
+      await human.click(await row.asElement().$("a"));
+      await human.think(500);
+      await human.point(await page.$("main"), 1600);
+    });
+    await page.close();
+    // Volta o Dr. Carlos para a Clínica Sorriso (as outras cenas contam com ela).
+    const sess = await s("dentista@sorriso.com");
+    const sorriso = sess.user.memberships.find((m) => m.clinicName.includes("Sorriso"));
+    await api(sess, "POST", "/auth/switch-clinic", { clinicId: sorriso.clinicId });
   },
 
   async "09-financeiro"() {

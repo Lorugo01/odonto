@@ -113,6 +113,7 @@ const PHONES = {
   "fundo-confirmar": ["No celular do paciente", "Confirma ou desmarca pelo link", "O lembrete chega um dia antes. A agenda da clínica se atualiza sozinha."],
   "fundo-aprovar": ["No celular do paciente", "Aprova o orçamento por lá", "Aprovado, o orçamento vira tratamento na ficha do dentista."],
   "fundo-app": ["App do paciente", "Pede consulta no horário livre", "Escolhe o dentista e o tratamento. Também aprova orçamentos e baixa receitas e exames."],
+  "fundo-verificar": ["No celular da farmácia", "Confere se o documento é verdadeiro", "O código impresso na folha mostra quem emitiu, quando, e se o documento ainda vale."],
 };
 
 const b = await launch();

@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   BellRing,
-  CalendarCheck,
   CalendarDays,
   Check,
   ClipboardList,
@@ -22,8 +21,9 @@ import {
 import { api } from "../services/api";
 import { BRAND, Cycle, PLAN_FEATURES, PlanInfo } from "../utils/plans";
 import { CycleToggle, PlanCards } from "../components/billing/PlanCards";
-import { BrowserFrame, FloatingChip, PhoneFrame, PhoneVideo } from "../components/billing/Mockups";
+import { BrowserFrame, PhoneVideo } from "../components/billing/Mockups";
 import { Logo } from "../components/brand/Logo";
+import { PresentationVideo } from "../components/billing/PresentationVideo";
 
 const SHOWCASE = [
   {
@@ -199,24 +199,7 @@ export default function Landing() {
         </div>
 
         <div className="relative mx-auto max-w-6xl px-4 pb-20">
-          <BrowserFrame src="/landing/dashboard.webp" alt="Painel do MeuOdonto com consultas do dia e indicadores" url="meuodonto.com/dashboard" eager />
-          <PhoneFrame
-            src="/landing/app-paciente.webp"
-            alt="App do paciente mostrando a próxima consulta"
-            className="absolute -bottom-2 right-2 hidden w-[180px] md:block lg:right-[-10px] lg:w-[210px]"
-          />
-          <FloatingChip
-            icon={<CalendarCheck size={18} />}
-            title="Consulta confirmada"
-            text="Helena confirmou pelo link do lembrete"
-            className="absolute -left-2 top-1/3 hidden lg:flex"
-          />
-          <FloatingChip
-            icon={<HandCoins size={18} />}
-            title="Pagamento recebido"
-            text="R$ 180,00 via Pix · Limpeza"
-            className="absolute bottom-24 left-10 hidden md:flex"
-          />
+          <PresentationVideo />
         </div>
       </section>
 

@@ -14,7 +14,7 @@ const fast = process.argv.includes("--rapido");
 const ff = (...args) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: "inherit" });
 const dur = (f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f]).toString());
 
-const FIM = 171.0; // narração termina em ~167,2 s; o cartão final segura um pouco mais.
+const FIM = 203.0; // narração termina em ~199,3 s; o cartão final segura um pouco mais.
 
 /**
  * Lista de montagem: [arquivo, marcação inicial, marcação final, início na narração, fim na narração, fundo de celular?]
@@ -39,21 +39,31 @@ const EDL = [
   ["cenas/07a-orcamento", "inicio", "fim", 86.8, 92.4],
   ["cenas/07b-aprovar", "inicio", "fim", 92.4, 95.2, "fundo-aprovar"],
   ["cenas/07c-tratamento", "inicio", "fim", 95.2, 98.4],
-  ["cenas/08-documentos", "inicio", "impresso", 98.4, 102.4],
-  ["cenas/08-documentos", "impresso", "alerta", 102.4, 106.6],
-  ["cenas/08-documentos", "alerta", "arquivos", 106.6, 109.5],
-  ["cenas/08-documentos", "arquivos", "fim", 109.5, 113.9],
-  ["cenas/09-financeiro", "inicio", "caixa", 113.9, 119.1],
-  ["cenas/09-financeiro", "caixa", "fim", 119.1, 125.48],
-  ["cenas/10-app", "inicio", "solicitar", 125.48, 130.9, "fundo-app"],
-  ["cenas/10-app", "solicitar", "orcamentos", 130.9, 132.3, "fundo-app"],
-  ["cenas/10-app", "orcamentos", "fim", 132.3, 137.22, "fundo-app"],
-  ["cenas/11a-equipe", "inicio", "fim", 137.22, 139.58],
-  ["cenas/11b-recepcao", "inicio", "fim", 139.58, 141.64],
-  ["cenas/11c-auditoria", "inicio", "fim", 141.64, 149.78],
-  ["cenas/12-comecar", "inicio", "criou", 149.78, 154.3],
-  ["cenas/12-comecar", "criou", "fim", 154.3, 162.58],
-  ["cartoes/fechamento", "inicio", "fim", 162.58, FIM],
+  ["cenas/08-documentos", "inicio", "modelo", 98.4, 105.15],
+  ["cenas/08-documentos", "modelo", "previa", 105.15, 107.0],
+  ["cenas/08-documentos", "previa", "emitir", 107.0, 111.6],
+  ["cenas/08-documentos", "emitir", "codigo", 111.6, 113.2],
+  ["cenas/08-documentos", "codigo", "fim", 113.2, 114.8],
+  ["cenas/08v-verificar", "inicio", "fim", 114.8, 117.1, "fundo-verificar"],
+  ["cenas/08a-anular", "inicio", "anulado", 117.1, 120.3],
+  ["cenas/08a-anular", "anulado", "alerta", 120.3, 122.2],
+  ["cenas/08a-anular", "alerta", "aviso", 122.2, 124.3],
+  ["cenas/08a-anular", "aviso", "arquivos", 124.3, 126.5],
+  ["cenas/08a-anular", "arquivos", "espaco", 126.5, 131.42],
+  ["cenas/08a-anular", "espaco", "fim", 131.42, 135.3],
+  ["cenas/09-financeiro", "inicio", "caixa", 135.3, 140.5],
+  ["cenas/09-financeiro", "caixa", "fim", 140.5, 146.88],
+  ["cenas/10-app", "inicio", "solicitar", 146.88, 152.3, "fundo-app"],
+  ["cenas/10-app", "solicitar", "orcamentos", 152.3, 153.7, "fundo-app"],
+  ["cenas/10-app", "orcamentos", "fim", 153.7, 158.62, "fundo-app"],
+  ["cenas/11a-equipe", "inicio", "fim", 158.62, 160.98],
+  ["cenas/11b-recepcao", "inicio", "fim", 160.98, 163.04],
+  ["cenas/11c-auditoria", "inicio", "fim", 163.04, 171.4],
+  ["cenas/13-clinicas", "inicio", "outra", 171.4, 175.8],
+  ["cenas/13-clinicas", "outra", "fim", 175.8, 181.92],
+  ["cenas/12-comecar", "inicio", "criou", 181.92, 186.44],
+  ["cenas/12-comecar", "criou", "fim", 186.44, 194.72],
+  ["cartoes/fechamento", "inicio", "fim", 194.72, FIM],
 ];
 
 /** Velocidade aceita: abaixo disso congela o último quadro; acima, corta o fim. */
@@ -140,7 +150,7 @@ for (let i = 0; i < A.length; i++) {
 }
 const toks = roteiro.map((w, i) => [timeOf[i][0], timeOf[i][1], w]);
 const CAP_FROM = 13.34;
-const CAP_TO = 162.58;
+const CAP_TO = 194.72;
 const chunks = [];
 let cur = [];
 for (const t of toks) {
@@ -207,3 +217,14 @@ execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(TMP, "video.mp4"), "-i",
   "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", preset, "-crf", fast ? "26" : "19", "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
   "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-t", String(FIM), out], { cwd: ROOT, stdio: "inherit" });
 console.log("pronto:", out, existsSync(out) ? `${dur(out).toFixed(1)} s` : "");
+
+// Versão para o site (topo da página inicial): mais leve, começa a tocar enquanto baixa.
+if (!fast) {
+  const SITE = resolve(ROOT, "../../frontend/public/landing/videos");
+  ff("-i", out, "-vf", "scale=1600:-2:flags=lanczos", "-c:v", "libx264", "-preset", "slow", "-crf", "27",
+    "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+    "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", join(SITE, "apresentacao.mp4"));
+  // Pôster: o logo do cartão de abertura.
+  ff("-ss", "11.5", "-i", out, "-frames:v", "1", "-vf", "scale=1600:-2", "-quality", "82", join(SITE, "apresentacao.webp"));
+  console.log("site:", join(SITE, "apresentacao.mp4"), `${dur(join(SITE, "apresentacao.mp4")).toFixed(1)} s`);
+}
